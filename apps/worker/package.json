@@ -1,0 +1,31 @@
+{
+  "name": "@pos/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "nest build",
+    "dev": "pnpm --filter @pos/config build && pnpm --filter @pos/database prisma:generate && nest start --watch",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@nestjs/bullmq": "^11.0.4",
+    "@nestjs/common": "^11.1.9",
+    "@nestjs/core": "^11.1.9",
+    "@nestjs/platform-express": "^11.1.9",
+    "@pos/config": "workspace:*",
+    "@prisma/client": "^6.19.0",
+    "bullmq": "^5.65.1",
+    "dotenv": "^17.2.3",
+    "ioredis": "^5.8.2",
+    "minio": "^8.0.6",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.12",
+    "typescript": "^5.9.3"
+  }
+}

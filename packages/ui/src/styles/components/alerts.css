@@ -1,0 +1,20 @@
+.alert {
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+
+.alert--error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.alert--info {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.empty-state {
+  color: var(--color-text-muted);
+  padding: var(--space-6);
+  text-align: center;
+}
