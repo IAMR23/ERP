@@ -7,7 +7,8 @@ import {
   Route,
   Routes,
   useNavigate,
-  useParams
+  useParams,
+  useSearchParams
 } from "react-router-dom";
 import {
   ArrowRightLeft,
@@ -18,6 +19,8 @@ import {
   ClipboardList,
   Boxes,
   CreditCard,
+  Eye,
+  EyeOff,
   FolderTree,
   Home,
   ImagePlus,
@@ -30,8 +33,6 @@ import {
   ReceiptText,
   Scale,
   ShieldCheck,
-  Split,
-  Trash2,
   Truck,
   UsersRound,
   WalletCards,
@@ -48,10 +49,10 @@ import {
   type InventoryMovement,
   getSession,
   type Page,
+  type PaymentMethod,
   type Person,
   type PersonCategory,
   type PersonIdentificationType,
-  type Sale,
   setSession,
   type Session,
   type StockAdjustment,
@@ -64,6 +65,7 @@ import {
   type TaxRate,
   type Warehouse,
 } from "./api";
+import { SalesPage } from "./sales/SalesPage";
 
 function useSessionState() {
   const [session, update] = useState<Session | null>(() => getSession());
@@ -87,6 +89,7 @@ export function App() {
 function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
   const [email, setEmail] = useState(import.meta.env.VITE_DEMO_EMAIL ?? "admin@example.com");
   const [password, setPassword] = useState(import.meta.env.VITE_DEMO_PASSWORD ?? "");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
 
@@ -117,7 +120,24 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
           <input className="input" value={email} type="email" required onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Contrasena">
-          <input className="input" value={password} type="password" required onChange={(e) => setPassword(e.target.value)} />
+          <div className="password-input">
+            <input
+              className="input password-input__control"
+              value={password}
+              type={showPassword ? "text" : "password"}
+              required
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              aria-label={showPassword ? "Ocultar clave" : "Mostrar clave"}
+              className="password-input__toggle"
+              onClick={() => setShowPassword((visible) => !visible)}
+              title={showPassword ? "Ocultar clave" : "Mostrar clave"}
+              type="button"
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
         </Field>
         <button className="btn btn--brand" type="submit">
           <KeyRound size={18} /> Entrar
@@ -129,7 +149,7 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
 
 function Shell({ session, onLogout }: { session: Session; onLogout: () => void }) {
   const links = [
-    ["/", "Dashboard", Home],
+    ["/", "Home", Home],
     ["/payment-methods", "Formas de pago", WalletCards],
     ["/customer-types", "Tipos de cliente", UsersRound],
     ["/companies", "Empresas", Building2],
@@ -173,7 +193,7 @@ function Shell({ session, onLogout }: { session: Session; onLogout: () => void }
         </header>
         <main className="page">
           <Routes>
-            <Route path="/" element={<Dashboard />} />
+            <Route path="/" element={<HomePage />} />
             <Route path="payment-methods" element={<PaymentMethodsPage />} />
             <Route path="customer-types" element={<CustomerTypesPage />} />
             <Route path="companies" element={<CompaniesPage />} />
@@ -184,7 +204,7 @@ function Shell({ session, onLogout }: { session: Session; onLogout: () => void }
             <Route path="items" element={<ItemsPage />} />
             <Route path="items/:id" element={<ItemDetailPage />} />
             <Route path="people" element={<PeoplePage />} />
-            <Route path="sales" element={<SalesPage />} />
+            <Route path="sales" element={<SalesPage session={session} />} />
             <Route path="suppliers" element={<SuppliersPage />} />
             <Route path="warehouses" element={<WarehousesPage />} />
             <Route path="inventory" element={<InventoryBalancesPage />} />
@@ -227,83 +247,74 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`badge ${status === "ACTIVE" ? "badge--active" : "badge--inactive"}`}>{status === "ACTIVE" ? "Activo" : "Inactivo"}</span>;
 }
 
-function Dashboard() {
+const homeActions = [
+  {
+    label: "Crear una factura electronica",
+    Icon: ReceiptText
+  },
+  {
+    label: "Consultar documentos",
+    Icon: BookOpen
+  },
+  {
+    label: "Crear un producto",
+    Icon: PackagePlus
+  },
+  {
+    label: "Registrar una persona",
+    Icon: UsersRound,
+    to: "/people?new=1"
+  }
+] as const;
+
+function HomePage() {
   return (
     <>
       <PageHeader title="Dashboard" />
-      <div className="stat-grid">
-        <div className="card">
-          <strong>Base funcional</strong>
-          <p className="muted">Auth, tenant, empresas, sucursales, roles, catalogo, proveedores e inventario.</p>
+      <section className="home-panel">
+        <h2 className="home-panel__title">Que deseas hacer?</h2>
+        <div className="home-actions">
+          {homeActions.map(({ label, Icon, ...action }) =>
+            "to" in action ? (
+              <Link className="home-action" key={label} to={action.to}>
+                <span className="home-action__icon"><Icon size={30} /></span>
+                <span className="home-action__label">{label}</span>
+              </Link>
+            ) : (
+              <button className="home-action home-action--static" key={label} type="button">
+                <span className="home-action__icon"><Icon size={30} /></span>
+                <span className="home-action__label">{label}</span>
+              </button>
+            )
+          )}
         </div>
-        <div className="card">
-          <strong>Inventario</strong>
-          <p className="muted">Ingresos, kardex, transferencias, ajustes, conteos y costo promedio movil.</p>
-        </div>
-      </div>
+      </section>
     </>
   );
 }
 
-const paymentMethods = [
-  {
-    code: "TRANSFER",
-    name: "Transferencia",
-    Icon: Landmark,
-    settlement: "Conciliacion bancaria",
-    proof: "Numero de comprobante",
-    availability: "Activo en caja y ventas"
-  },
-  {
-    code: "CASH",
-    name: "Efectivo",
-    Icon: Banknote,
-    settlement: "Cierre de caja",
-    proof: "No requiere comprobante",
-    availability: "Activo en caja"
-  },
-  {
-    code: "CREDIT_CARD",
-    name: "Tarjeta de credito",
-    Icon: CreditCard,
-    settlement: "Voucher / lote POS",
-    proof: "Numero de autorizacion",
-    availability: "Activo en caja y ventas"
-  },
-  {
-    code: "DEBIT_CARD",
-    name: "Tarjeta de debito",
-    Icon: CreditCard,
-    settlement: "Voucher / lote POS",
-    proof: "Numero de autorizacion",
-    availability: "Activo en caja y ventas"
-  },
-  {
-    code: "SPLIT",
-    name: "Pagos compartidos",
-    Icon: Split,
-    settlement: "Detalle por forma aplicada",
-    proof: "Multiples comprobantes",
-    availability: "Activo en ventas"
-  }
-] as const;
-
 function PaymentMethodsPage() {
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  useEffect(() => {
+    void api<PaymentMethod[]>("/payment-methods").then(setPaymentMethods);
+  }, []);
   return (
     <>
       <PageHeader title="Formas de pago" />
       <div className="payment-method-grid">
-        {paymentMethods.map((method) => (
+        {paymentMethods.map((method) => {
+          const Icon = paymentMethodIcon(method.code);
+          return (
           <article className="payment-method-card" key={method.code}>
             <div className="payment-method-card__icon">
-              <method.Icon size={22} />
+              <Icon size={22} />
             </div>
             <div>
               <strong>{method.name}</strong>
-              <p className="muted">{method.availability}</p>
+              <p className="muted">Activo en ventas</p>
             </div>
           </article>
-        ))}
+        );})}
       </div>
       <div className="table-wrap">
         <table className="table">
@@ -311,8 +322,6 @@ function PaymentMethodsPage() {
             <tr>
               <th>Codigo</th>
               <th>Forma de pago</th>
-              <th>Validacion</th>
-              <th>Conciliacion</th>
               <th>Estado</th>
             </tr>
           </thead>
@@ -321,9 +330,7 @@ function PaymentMethodsPage() {
               <tr key={method.code}>
                 <td>{method.code}</td>
                 <td>{method.name}</td>
-                <td>{method.proof}</td>
-                <td>{method.settlement}</td>
-                <td><StatusBadge status="ACTIVE" /></td>
+                <td><StatusBadge status={method.status} /></td>
               </tr>
             ))}
           </tbody>
@@ -331,6 +338,16 @@ function PaymentMethodsPage() {
       </div>
     </>
   );
+}
+
+function paymentMethodIcon(code: string) {
+  if (code.includes("CARD")) {
+    return CreditCard;
+  }
+  if (code.includes("TRANSFER")) {
+    return Landmark;
+  }
+  return Banknote;
 }
 
 const customerTypes = [
@@ -627,6 +644,7 @@ function ItemDetailPage() {
 }
 
 function PeoplePage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [data, setData] = useState<Person[]>([]);
   const [editing, setEditing] = useState<Person | null>(null);
@@ -637,6 +655,15 @@ function PeoplePage() {
   // The category state is the filter boundary for this listing.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => void load(), [category]);
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      window.setTimeout(() => {
+        setEditing(null);
+        setOpen(true);
+        setSearchParams({}, { replace: true });
+      }, 0);
+    }
+  }, [searchParams, setSearchParams]);
   return <><PageHeader title="Personas" action={<button className="btn btn--primary" onClick={() => { setEditing(null); setOpen(true); }}><Plus size={18} /> Nueva persona</button>} />{error ? <div className="alert alert--error">{error}</div> : null}<div className="card"><form className="cluster"><Field label="Categoria"><select className="select" value={category} onChange={(event) => setCategory(event.target.value as "" | PersonCategory)}><option value="">Todas</option><option value="CLIENT">Clientes</option><option value="SUPPLIER">Proveedores</option><option value="EMPLOYEE">Empleados</option></select></Field></form></div><div className="table-wrap"><table className="table"><thead><tr><th>Nombre</th><th>Categoria</th><th>Cedula/RUC</th><th>Empresa</th><th>Contacto</th><th>Estado</th><th></th></tr></thead><tbody>{data.map((row) => <tr key={row.id}><td>{row.name}</td><td>{personCategoryLabel(row.category)}</td><td>{row.identificationNumber}<div className="muted">{personIdentificationLabel(row.identificationType)}</div></td><td>{row.company?.tradeName}</td><td>{row.email}<div className="muted">{row.phone}</div></td><td><StatusBadge status={row.status} /></td><td className="row-actions"><button className="btn btn--secondary" onClick={() => { setEditing(row); setOpen(true); }}>Editar</button><button className="btn btn--danger" onClick={() => api(`/people/${row.id}/disable`, { method: "PATCH" }).then(load).catch((err) => setError(String(err)))}>Desactivar</button></td></tr>)}</tbody></table></div>{open ? <PersonModal person={editing} companies={companies} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); void load(); }} /> : null}</>;
 }
 
@@ -644,124 +671,6 @@ function PersonModal({ person, companies, onClose, onSaved }: { person: Person |
   const [form, setForm] = useState({ companyId: person?.companyId ?? companies[0]?.id ?? "", category: person?.category ?? "CLIENT" as PersonCategory, customerType: person?.customerType ?? "FINAL_CONSUMER" as CustomerType, identificationType: person?.identificationType ?? "CEDULA" as PersonIdentificationType, identificationNumber: person?.identificationNumber ?? "", name: person?.name ?? "", email: person?.email ?? "", phone: person?.phone ?? "" });
   const submit = async (event: FormEvent) => { event.preventDefault(); await api(person ? `/people/${person.id}` : "/people", { method: person ? "PATCH" : "POST", body: JSON.stringify({ ...form, companyId: form.companyId || companies[0]?.id }) }); onSaved(); };
   return <Modal title={person ? "Editar persona" : "Crear persona"} onClose={onClose}><form className="form" onSubmit={submit}><div className="form-grid"><Field label="Empresa"><select className="select" value={form.companyId} required onChange={(event) => setForm({ ...form, companyId: event.target.value })}>{companies.map((company) => <option key={company.id} value={company.id}>{company.tradeName}</option>)}</select></Field><Field label="Categoria"><select className="select" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value as PersonCategory })}><option value="CLIENT">Cliente</option><option value="SUPPLIER">Proveedor</option><option value="EMPLOYEE">Empleado</option></select></Field><Field label="Tipo cliente"><select className="select" value={form.customerType} onChange={(event) => setForm({ ...form, customerType: event.target.value as CustomerType })}><option value="FINAL_CONSUMER">Consumidor final</option><option value="RETAIL">Minorista</option><option value="WHOLESALE">Mayorista</option></select></Field><Field label="Tipo ID"><select className="select" value={form.identificationType} onChange={(event) => setForm({ ...form, identificationType: event.target.value as PersonIdentificationType })}><option value="CEDULA">Cedula</option><option value="RUC">RUC</option><option value="PASSPORT">Pasaporte</option><option value="OTHER">Otro</option></select></Field>{["identificationNumber","name","email","phone"].map((key) => <Field key={key} label={labelFor(key)}><input className="input" value={(form as any)[key]} type={key === "email" ? "email" : "text"} required={["identificationNumber","name"].includes(key)} onChange={(event) => setForm({ ...form, [key]: event.target.value })} /></Field>)}</div><ModalActions onClose={onClose} /></form></Modal>;
-}
-
-type SaleLineForm = {
-  catalogItemId: string;
-  quantity: string;
-  unitPrice: string;
-  taxRateId: string;
-  applyTax: boolean;
-};
-
-function SalesPage() {
-  const [companies, setCompanies] = useState<Company[]>([]);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [people, setPeople] = useState<Person[]>([]);
-  const [balances, setBalances] = useState<StockBalance[]>([]);
-  const [taxRates, setTaxRates] = useState<TaxRate[]>([]);
-  const [sales, setSales] = useState<Sale[]>([]);
-  const [warehouseId, setWarehouseId] = useState("");
-  const [customerSearch, setCustomerSearch] = useState("");
-  const [customerId, setCustomerId] = useState("");
-  const [customerType, setCustomerType] = useState<CustomerType>("FINAL_CONSUMER");
-  const [description, setDescription] = useState("");
-  const [lines, setLines] = useState<SaleLineForm[]>([]);
-  const [showPersonForm, setShowPersonForm] = useState(false);
-  const [personForm, setPersonForm] = useState({ identificationType: "CEDULA" as PersonIdentificationType, identificationNumber: "", name: "", email: "", phone: "", customerType: "FINAL_CONSUMER" as CustomerType });
-  const [error, setError] = useState("");
-  const load = () => Promise.all([api<Page<Company>>("/companies"), api<Page<Warehouse>>("/warehouses"), api<Page<Person>>("/people?category=CLIENT"), api<Page<StockBalance>>("/inventory/balances"), api<TaxRate[]>("/catalog/tax-rates"), api<Page<Sale>>("/sales")]).then(([companyPage, warehousePage, peoplePage, balancePage, taxRateRows, salePage]) => {
-    setCompanies(companyPage.data);
-    setWarehouses(warehousePage.data);
-    setPeople(peoplePage.data);
-    setBalances(balancePage.data);
-    setTaxRates(taxRateRows);
-    setSales(salePage.data);
-    setWarehouseId((old) => old || warehousePage.data[0]?.id || "");
-  });
-  useEffect(() => void load(), []);
-  const selectedWarehouse = warehouses.find((warehouse) => warehouse.id === warehouseId);
-  const warehouseBalances = balances.filter((balance) => balance.warehouseId === warehouseId && Number(balance.available) > 0 && balance.catalogItem.subcategory.category.type === "PRODUCT");
-  const filteredPeople = people.filter((person) => {
-    const needle = customerSearch.trim().toLowerCase();
-    return !needle || person.name.toLowerCase().includes(needle) || person.identificationNumber.toLowerCase().includes(needle);
-  }).slice(0, 8);
-  const discountRate = customerDiscountRate(customerType);
-  const totals = lines.reduce((acc, line) => {
-    const quantity = Number(line.quantity || 0);
-    const unitPrice = Number(line.unitPrice || 0);
-    const subtotal = quantity * unitPrice;
-    const discount = subtotal * discountRate / 100;
-    const net = subtotal - discount;
-    const taxRate = taxRates.find((rate) => rate.id === line.taxRateId);
-    const taxPercent = line.applyTax ? Number(taxRate?.ratePercent ?? 0) : 0;
-    const tax = net * taxPercent / 100;
-    return { subtotal: acc.subtotal + subtotal, discount: acc.discount + discount, taxable: acc.taxable + (taxPercent > 0 ? net : 0), tax: acc.tax + tax, total: acc.total + net + tax };
-  }, { subtotal: 0, discount: 0, taxable: 0, tax: 0, total: 0 });
-  const selectCustomer = (person: Person) => {
-    setCustomerId(person.id);
-    setCustomerSearch(`${person.identificationNumber} - ${person.name}`);
-    setCustomerType(person.customerType ?? "FINAL_CONSUMER");
-  };
-  const createCustomer = async () => {
-    setError("");
-    if (!selectedWarehouse && companies.length === 0) {
-      setError("Debes tener una empresa activa para crear el cliente.");
-      return;
-    }
-    if (!personForm.identificationNumber.trim() || !personForm.name.trim()) {
-      setError("Cedula/RUC y nombre son requeridos para crear el cliente.");
-      return;
-    }
-    try {
-      const person = await api<Person>("/people", {
-        method: "POST",
-        body: JSON.stringify({ companyId: selectedWarehouse?.companyId || companies[0]?.id, category: "CLIENT", ...personForm })
-      });
-      setPeople((old) => [person, ...old]);
-      selectCustomer(person);
-      setShowPersonForm(false);
-      setPersonForm({ identificationType: "CEDULA", identificationNumber: "", name: "", email: "", phone: "", customerType: "FINAL_CONSUMER" });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  };
-  const setProduct = (index: number, catalogItemId: string) => {
-    const balance = warehouseBalances.find((row) => row.catalogItemId === catalogItemId);
-    const taxRateId = balance?.catalogItem.taxRateId ?? taxRates[0]?.id ?? "";
-    setLines((old) => old.map((line, lineIndex) => lineIndex === index ? { ...line, catalogItemId, quantity: clampQuantity(line.quantity || "1", balance?.available), unitPrice: balance?.catalogItem.finalPrice ?? line.unitPrice, taxRateId, applyTax: Number(balance?.catalogItem.taxRate?.ratePercent ?? 0) > 0 } : line));
-  };
-  const updateQuantity = (index: number, value: string) => {
-    setLines((old) => old.map((line, lineIndex) => {
-      if (lineIndex !== index) return line;
-      const balance = warehouseBalances.find((row) => row.catalogItemId === line.catalogItemId);
-      return { ...line, quantity: clampQuantity(value, balance?.available) };
-    }));
-  };
-  const addLine = () => {
-    const balance = warehouseBalances[0];
-    setLines((old) => [...old, { catalogItemId: balance?.catalogItemId ?? "", quantity: balance ? clampQuantity("1", balance.available) : "1", unitPrice: balance?.catalogItem.finalPrice ?? "0.00", taxRateId: balance?.catalogItem.taxRateId ?? taxRates[0]?.id ?? "", applyTax: Number(balance?.catalogItem.taxRate?.ratePercent ?? 0) > 0 }]);
-  };
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError("");
-    if (lines.some((line) => !line.catalogItemId || Number(line.quantity) <= 0)) {
-      setError("Cada detalle debe tener producto y cantidad mayor que cero.");
-      return;
-    }
-    try {
-      await api<Sale>("/sales", {
-        method: "POST",
-        body: JSON.stringify({ warehouseId, customerId: customerId || undefined, customerType, description, lines })
-      });
-      setLines([]);
-      setDescription("");
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  };
-  return <><PageHeader title="Ventas" />{error ? <div className="alert alert--error">{error}</div> : null}<div className="card"><form className="form" onSubmit={submit}><div className="form-grid"><Field label="Bodega"><select className="select" value={warehouseId} required onChange={(event) => { setWarehouseId(event.target.value); setLines([]); }}>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></Field><Field label="Cliente"><input className="input" value={customerSearch} placeholder="Cedula o nombre" onChange={(event) => { setCustomerSearch(event.target.value); setCustomerId(""); }} /></Field><Field label="Tipo cliente"><select className="select" value={customerType} onChange={(event) => setCustomerType(event.target.value as CustomerType)}><option value="FINAL_CONSUMER">Consumidor final</option><option value="RETAIL">Minorista</option><option value="WHOLESALE">Mayorista</option></select></Field><Field label="Descuento"><input className="input" value={`${discountRate}%`} readOnly /></Field></div><div className="cluster">{filteredPeople.map((person) => <button className="btn btn--secondary" type="button" key={person.id} onClick={() => selectCustomer(person)}>{person.identificationNumber} - {person.name}</button>)}<button className="btn btn--secondary" type="button" onClick={() => setShowPersonForm(!showPersonForm)}><Plus size={18} /> Nuevo cliente</button></div>{showPersonForm ? <div className="form-grid"><Field label="Tipo ID"><select className="select" value={personForm.identificationType} onChange={(event) => setPersonForm({ ...personForm, identificationType: event.target.value as PersonIdentificationType })}><option value="CEDULA">Cedula</option><option value="RUC">RUC</option><option value="PASSPORT">Pasaporte</option><option value="OTHER">Otro</option></select></Field><Field label="Cedula/RUC"><input className="input" value={personForm.identificationNumber} required onChange={(event) => setPersonForm({ ...personForm, identificationNumber: event.target.value })} /></Field><Field label="Nombre"><input className="input" value={personForm.name} required onChange={(event) => setPersonForm({ ...personForm, name: event.target.value })} /></Field><Field label="Tipo cliente"><select className="select" value={personForm.customerType} onChange={(event) => setPersonForm({ ...personForm, customerType: event.target.value as CustomerType })}><option value="FINAL_CONSUMER">Consumidor final</option><option value="RETAIL">Minorista</option><option value="WHOLESALE">Mayorista</option></select></Field><Field label="Correo"><input className="input" value={personForm.email} type="email" onChange={(event) => setPersonForm({ ...personForm, email: event.target.value })} /></Field><Field label="Telefono"><input className="input" value={personForm.phone} onChange={(event) => setPersonForm({ ...personForm, phone: event.target.value })} /></Field><button className="btn btn--primary" type="button" onClick={createCustomer}><Plus size={18} /> Guardar cliente</button></div> : null}<div className="table-wrap"><table className="table"><thead><tr><th>Cant.</th><th>Producto</th><th>Stock</th><th>Precio U.</th><th>IVA</th><th>Desc.</th><th>Subtotal</th><th></th></tr></thead><tbody>{lines.map((line, index) => { const balance = warehouseBalances.find((row) => row.catalogItemId === line.catalogItemId); const quantity = Number(line.quantity || 0); const unitPrice = Number(line.unitPrice || 0); const subtotal = quantity * unitPrice; const discount = subtotal * discountRate / 100; const taxRate = taxRates.find((rate) => rate.id === line.taxRateId); const tax = line.applyTax ? (subtotal - discount) * Number(taxRate?.ratePercent ?? 0) / 100 : 0; return <tr key={index}><td><input className="input" value={line.quantity} inputMode="decimal" onChange={(event) => updateQuantity(index, event.target.value)} /></td><td><select className="select" value={line.catalogItemId} onChange={(event) => setProduct(index, event.target.value)}>{warehouseBalances.map((row) => <option key={row.id} value={row.catalogItemId}>{row.catalogItem.internalCode} - {row.catalogItem.name}</option>)}</select></td><td>{balance?.available ?? "0"}</td><td><input className="input" value={line.unitPrice} inputMode="decimal" onChange={(event) => setLines((old) => old.map((row, lineIndex) => lineIndex === index ? { ...row, unitPrice: normalizeMoneyInput(event.target.value) } : row))} /></td><td><label className="cluster"><input type="checkbox" checked={line.applyTax} onChange={(event) => setLines((old) => old.map((row, lineIndex) => lineIndex === index ? { ...row, applyTax: event.target.checked } : row))} /><select className="select" value={line.taxRateId} disabled={!line.applyTax} onChange={(event) => setLines((old) => old.map((row, lineIndex) => lineIndex === index ? { ...row, taxRateId: event.target.value } : row))}>{taxRates.map((rate) => <option key={rate.id} value={rate.id}>{rate.name}</option>)}</select></label></td><td>{formatMoney(discount)}</td><td>{formatMoney(subtotal - discount + tax)}</td><td><button className="btn btn--danger" type="button" onClick={() => setLines((old) => old.filter((_, lineIndex) => lineIndex !== index))}><Trash2 size={16} /></button></td></tr>; })}</tbody></table></div><div className="cluster"><button className="btn btn--secondary" type="button" onClick={addLine}><Plus size={18} /> Agregar detalle</button><button className="btn btn--primary" disabled={!warehouseId || lines.length === 0}><ReceiptText size={18} /> Guardar venta</button></div><Field label="Descripcion"><textarea className="input" value={description} rows={3} onChange={(event) => setDescription(event.target.value)} /></Field></form></div><div className="table-wrap"><table className="table"><tbody><tr><th>Subtotal</th><td>{formatMoney(totals.subtotal)}</td></tr><tr><th>Descuento</th><td>{formatMoney(totals.discount)}</td></tr><tr><th>Base IVA</th><td>{formatMoney(totals.taxable)}</td></tr><tr><th>IVA</th><td>{formatMoney(totals.tax)}</td></tr><tr><th>Total</th><td>{formatMoney(totals.total)}</td></tr></tbody></table></div><div className="table-wrap"><table className="table"><thead><tr><th>Fecha</th><th>Cliente</th><th>Tipo</th><th>Bodega</th><th>Total</th><th>Estado</th></tr></thead><tbody>{sales.map((sale) => <tr key={sale.id}><td>{formatDateTime(sale.createdAt)}</td><td>{sale.customer?.name ?? "Consumidor final"}</td><td>{customerTypeLabel(sale.customerType)}</td><td>{sale.warehouse?.name}</td><td>{formatMoney(Number(sale.total))}</td><td>{sale.status}</td></tr>)}</tbody></table></div></>;
 }
 
 function SuppliersPage() {
@@ -876,38 +785,6 @@ function personCategoryLabel(category: PersonCategory): string {
 
 function personIdentificationLabel(type: PersonIdentificationType): string {
   return ({ CEDULA: "Cedula", RUC: "RUC", PASSPORT: "Pasaporte", OTHER: "Otro" } as Record<PersonIdentificationType, string>)[type];
-}
-
-function customerTypeLabel(type: CustomerType): string {
-  return ({ WHOLESALE: "Mayorista", RETAIL: "Minorista", FINAL_CONSUMER: "Consumidor final" } as Record<CustomerType, string>)[type];
-}
-
-function customerDiscountRate(type: CustomerType): number {
-  return ({ WHOLESALE: 5, RETAIL: 3, FINAL_CONSUMER: 0 } as Record<CustomerType, number>)[type];
-}
-
-function clampQuantity(value: string, maxValue?: string): string {
-  if (value === "") {
-    return "";
-  }
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) {
-    return "0";
-  }
-  const max = Number(maxValue ?? parsed);
-  return String(Math.max(0, Math.min(parsed, Number.isFinite(max) ? max : parsed)));
-}
-
-function normalizeMoneyInput(value: string): string {
-  if (value === "") {
-    return "";
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? String(Math.max(0, parsed)) : "0";
-}
-
-function formatMoney(value: number): string {
-  return value.toLocaleString("es-EC", { style: "currency", currency: "USD" });
 }
 
 function labelFor(key: string): string {

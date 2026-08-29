@@ -63,6 +63,8 @@ export type CatalogType = "PRODUCT" | "SERVICE";
 export type PersonCategory = "CLIENT" | "SUPPLIER" | "EMPLOYEE";
 export type PersonIdentificationType = "CEDULA" | "RUC" | "PASSPORT" | "OTHER";
 export type CustomerType = "WHOLESALE" | "RETAIL" | "FINAL_CONSUMER";
+export type SaleDocumentType = "INVOICE" | "SALES_NOTE";
+export type SaleStatus = "PENDING_DELIVERY" | "CONFIRMED" | "VOIDED";
 
 export interface Company {
   id: string;
@@ -155,6 +157,13 @@ export interface TaxRate {
   code: string;
   name: string;
   ratePercent: string;
+  status: EntityStatus;
+}
+
+export interface PaymentMethod {
+  id: string;
+  code: string;
+  name: string;
   status: EntityStatus;
 }
 
@@ -273,10 +282,23 @@ export interface StockCount {
 
 export interface Sale {
   id: string;
+  companyId: string;
+  branchId: string;
   warehouseId: string;
   customerId?: string;
   customerType: CustomerType;
-  status: "CONFIRMED" | "VOIDED";
+  documentType: SaleDocumentType;
+  status: SaleStatus;
+  issueDate: string;
+  dueDays: number;
+  dueDate: string;
+  delivered: boolean;
+  deliveredAt?: string;
+  establishmentCode: string;
+  emissionPoint: string;
+  sequential?: number;
+  documentNumber?: string;
+  purchaseOrder?: string;
   reference?: string;
   description?: string;
   subtotal: string;
@@ -287,7 +309,16 @@ export interface Sale {
   total: string;
   createdAt: string;
   warehouse: Warehouse;
+  branch?: Branch;
   customer?: Person;
+  creator?: Pick<SessionUser, "id" | "name" | "email">;
+  payments?: Array<{
+    id: string;
+    paymentMethodId: string;
+    amount: string;
+    reference?: string;
+    paymentMethod: PaymentMethod;
+  }>;
   lines: Array<{
     id: string;
     catalogItemId: string;

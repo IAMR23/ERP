@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { CatalogType, CustomerType, Prisma } from "@prisma/client";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { CatalogType, CustomerType, Prisma, SaleDocumentType } from "@prisma/client";
 import type { AuthenticatedUser } from "../../shared/current-user";
 import { AuditService } from "../../shared/audit.service";
 import { getPagination, pageResponse } from "../../shared/pagination";
@@ -7,7 +7,23 @@ import { PrismaService } from "../../shared/prisma.service";
 import type { CreateSaleDto, SaleLineDto } from "./sales.dto";
 
 type Tx = Prisma.TransactionClient;
-type WarehouseContext = { id: string; tenantId: string; companyId: string; branchId: string };
+type WarehouseContext = {
+  id: string;
+  tenantId: string;
+  companyId: string;
+  branchId: string;
+  establishmentCode: string;
+};
+
+type SaleLineTotals = {
+  subtotal: Prisma.Decimal;
+  discountAmount: Prisma.Decimal;
+  taxableSubtotal: Prisma.Decimal;
+  taxAmount: Prisma.Decimal;
+  lineTotal: Prisma.Decimal;
+};
+
+const EMISSION_POINT = "001";
 
 function decimal(value: string | number | Prisma.Decimal, field: string): Prisma.Decimal {
   const text = value instanceof Prisma.Decimal ? value.toString() : String(value);
@@ -23,20 +39,38 @@ function decimal(value: string | number | Prisma.Decimal, field: string): Prisma
 
 function money(value: string | number | Prisma.Decimal, field: string): Prisma.Decimal {
   const text = value instanceof Prisma.Decimal ? value.toString() : String(value);
-  if (!/^\d+(\.\d{1,6})?$/.test(text)) {
-    throw new BadRequestException(`${field} debe ser decimal positivo con maximo seis decimales.`);
+  if (!/^\d+(\.\d{1,3})?$/.test(text)) {
+    throw new BadRequestException(`${field} debe ser decimal positivo con maximo tres decimales.`);
   }
-  return new Prisma.Decimal(text);
+  const amount = new Prisma.Decimal(text);
+  if (amount.lte(0)) {
+    throw new BadRequestException(`${field} debe ser mayor que cero.`);
+  }
+  return amount;
 }
 
 function discountFor(type: CustomerType): Prisma.Decimal {
   if (type === CustomerType.WHOLESALE) {
-    return new Prisma.Decimal(5);
+    return new Prisma.Decimal(15);
   }
   if (type === CustomerType.RETAIL) {
-    return new Prisma.Decimal(3);
+    return new Prisma.Decimal(10);
   }
   return new Prisma.Decimal(0);
+}
+
+function parseIssueDate(value?: string): Date {
+  const date = value ? new Date(`${value.slice(0, 10)}T00:00:00.000Z`) : new Date();
+  if (Number.isNaN(date.getTime())) {
+    throw new BadRequestException("Fecha de emision invalida.");
+  }
+  return date;
+}
+
+function addDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
 }
 
 @Injectable()
@@ -56,7 +90,14 @@ export class SalesService {
     const [data, total] = await this.prisma.$transaction([
       this.prisma.sale.findMany({
         where,
-        include: { customer: true, warehouse: true, lines: { include: { catalogItem: true, taxRate: true } } },
+        include: {
+          customer: true,
+          warehouse: { include: { branch: true, company: true } },
+          branch: true,
+          creator: { select: { id: true, name: true, email: true } },
+          payments: { include: { paymentMethod: true } },
+          lines: { include: { catalogItem: true, taxRate: true } }
+        },
         orderBy: { createdAt: "desc" },
         skip,
         take
@@ -72,8 +113,10 @@ export class SalesService {
       include: {
         company: true,
         branch: true,
-        warehouse: true,
+        warehouse: { include: { branch: true, company: true } },
         customer: true,
+        creator: { select: { id: true, name: true, email: true } },
+        payments: { include: { paymentMethod: true } },
         lines: { include: { catalogItem: { include: { taxRate: true } }, taxRate: true } }
       }
     });
@@ -84,25 +127,51 @@ export class SalesService {
   }
 
   async create(user: AuthenticatedUser, dto: CreateSaleDto) {
-    const customerType = dto.customerType ?? CustomerType.FINAL_CONSUMER;
-    const discountRate = discountFor(customerType);
+    const issueDate = parseIssueDate(dto.issueDate);
+    const dueDays = dto.dueDays ?? 0;
+    if (!Number.isInteger(dueDays) || dueDays < 0) {
+      throw new BadRequestException("Vencimiento debe ser un entero mayor o igual a cero.");
+    }
+    const documentType = dto.documentType ?? SaleDocumentType.INVOICE;
+    const delivered = dto.delivered ?? true;
     const saleId = await this.prisma.$transaction(
       async (tx) => {
         const warehouse = await this.ensureWarehouse(tx, user.tenantId, dto.warehouseId);
-        if (dto.customerId) {
-          await this.ensureCustomer(tx, user.tenantId, warehouse.companyId, dto.customerId);
-        }
+        const customer = dto.customerId ? await this.ensureCustomer(tx, user.tenantId, warehouse.companyId, dto.customerId) : null;
+        const customerType = dto.customerType ?? customer?.customerType ?? CustomerType.FINAL_CONSUMER;
+        const discountRate = discountFor(customerType);
+        const paymentMethod = await this.ensurePaymentMethod(tx, user.tenantId, dto.paymentMethodId);
+        const document = await this.nextDocument(tx, {
+          tenantId: user.tenantId,
+          companyId: warehouse.companyId,
+          documentType,
+          establishmentCode: warehouse.establishmentCode,
+          emissionPoint: EMISSION_POINT
+        });
         const sale = await tx.sale.create({
           data: {
             tenantId: user.tenantId,
             companyId: warehouse.companyId,
             branchId: warehouse.branchId,
             warehouseId: warehouse.id,
-            customerId: dto.customerId,
+            customerId: customer?.id,
             customerType,
-            discountRate,
+            documentType,
+            status: delivered ? "CONFIRMED" : "PENDING_DELIVERY",
+            issueDate,
+            dueDays,
+            dueDate: addDays(issueDate, dueDays),
+            delivered,
+            deliveredAt: delivered ? new Date() : undefined,
+            deliveredBy: delivered ? user.id : undefined,
+            establishmentCode: document.establishmentCode,
+            emissionPoint: document.emissionPoint,
+            sequential: document.sequential,
+            documentNumber: document.documentNumber,
+            purchaseOrder: dto.purchaseOrder,
             reference: dto.reference,
             description: dto.description,
+            discountRate,
             createdBy: user.id
           }
         });
@@ -113,7 +182,7 @@ export class SalesService {
         let total = new Prisma.Decimal(0);
 
         for (const [index, line] of dto.lines.entries()) {
-          const calculated = await this.applySaleLine(tx, user, warehouse, sale.id, line, discountRate, index);
+          const calculated = await this.applySaleLine(tx, user, warehouse, sale.id, line, discountRate, delivered, index);
           subtotal = subtotal.plus(calculated.subtotal);
           discountTotal = discountTotal.plus(calculated.discountAmount);
           taxableSubtotal = taxableSubtotal.plus(calculated.taxableSubtotal);
@@ -125,12 +194,94 @@ export class SalesService {
           where: { id: sale.id },
           data: { subtotal, discountTotal, taxableSubtotal, taxTotal, total }
         });
+        await tx.salePayment.create({
+          data: {
+            saleId: sale.id,
+            paymentMethodId: paymentMethod.id,
+            amount: total,
+            reference: dto.reference
+          }
+        });
         return sale.id;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );
     const sale = await this.get(user, saleId);
     await this.audit.record({ tenantId: user.tenantId, userId: user.id, action: "SALE_CREATED", entityType: "Sale", entityId: sale.id, after: sale });
+    return sale;
+  }
+
+  async confirmDelivery(user: AuthenticatedUser, id: string) {
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const sale = await tx.sale.findFirst({ where: { id, tenantId: user.tenantId }, include: { lines: true } });
+        if (!sale) {
+          throw new NotFoundException("Venta no encontrada.");
+        }
+        await tx.$queryRawUnsafe('SELECT id FROM "Sale" WHERE id = $1::uuid FOR UPDATE', id);
+        if (sale.status === "VOIDED") {
+          throw new ConflictException("Una venta anulada no puede entregarse.");
+        }
+        if (sale.delivered || sale.status === "CONFIRMED") {
+          return sale;
+        }
+        for (const line of sale.lines) {
+          const balance = await this.getOrCreateLockedBalance(tx, user.tenantId, this.warehouseContext(sale), line.catalogItemId);
+          if (balance.reserved.lt(line.quantity) || balance.onHand.lt(line.quantity)) {
+            throw new BadRequestException("Reserva o existencia insuficiente para confirmar entrega.");
+          }
+          await this.applyReservedSaleOut(tx, user, {
+            warehouse: this.warehouseContext(sale),
+            catalogItemId: line.catalogItemId,
+            quantity: line.quantity,
+            unitCost: balance.averageCost,
+            sourceId: sale.id,
+            reference: sale.documentNumber,
+            correlationId: sale.correlationId,
+            idempotencyKey: `sale-delivery:${sale.id}:${line.id}`
+          });
+          await tx.saleLine.update({ where: { id: line.id }, data: { stockUnitCost: balance.averageCost } });
+        }
+        return tx.sale.update({
+          where: { id },
+          data: { status: "CONFIRMED", delivered: true, deliveredAt: new Date(), deliveredBy: user.id }
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+    return this.get(user, result.id);
+  }
+
+  async void(user: AuthenticatedUser, id: string) {
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const sale = await tx.sale.findFirst({ where: { id, tenantId: user.tenantId }, include: { lines: true } });
+        if (!sale) {
+          throw new NotFoundException("Venta no encontrada.");
+        }
+        await tx.$queryRawUnsafe('SELECT id FROM "Sale" WHERE id = $1::uuid FOR UPDATE', id);
+        if (sale.status === "VOIDED") {
+          return sale;
+        }
+        if (sale.delivered || sale.status === "CONFIRMED") {
+          throw new ConflictException("Una venta entregada no puede anularse sin una nota de credito o reverso de inventario.");
+        }
+        for (const line of sale.lines) {
+          const balance = await this.getOrCreateLockedBalance(tx, user.tenantId, this.warehouseContext(sale), line.catalogItemId);
+          if (balance.reserved.lt(line.quantity)) {
+            throw new BadRequestException("Reserva insuficiente para anular la venta.");
+          }
+          await tx.stockBalance.update({
+            where: { id: balance.id },
+            data: { reserved: { decrement: line.quantity }, version: { increment: 1 } }
+          });
+        }
+        return tx.sale.update({ where: { id }, data: { status: "VOIDED", voidedAt: new Date(), voidedBy: user.id } });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+    const sale = await this.get(user, result.id);
+    await this.audit.record({ tenantId: user.tenantId, userId: user.id, action: "SALE_VOIDED", entityType: "Sale", entityId: sale.id, after: sale });
     return sale;
   }
 
@@ -141,8 +292,9 @@ export class SalesService {
     saleId: string,
     line: SaleLineDto,
     discountRate: Prisma.Decimal,
+    delivered: boolean,
     index: number
-  ) {
+  ): Promise<SaleLineTotals> {
     const quantity = decimal(line.quantity, "Cantidad");
     const unitPrice = money(line.unitPrice, "Precio unitario");
     const product = await tx.catalogItem.findFirst({
@@ -171,12 +323,6 @@ export class SalesService {
     const taxAmount = netSubtotal.mul(taxRatePercent).div(100);
     const lineTotal = netSubtotal.plus(taxAmount);
     const stockUnitCost = balance.averageCost;
-    const nextOnHand = balance.onHand.minus(quantity);
-
-    await tx.stockBalance.update({
-      where: { id: balance.id },
-      data: { onHand: nextOnHand, version: { increment: 1 } }
-    });
     const saleLine = await tx.saleLine.create({
       data: {
         saleId,
@@ -193,28 +339,40 @@ export class SalesService {
         stockUnitCost
       }
     });
-    await tx.inventoryMovement.create({
-      data: {
-        tenantId: user.tenantId,
-        companyId: warehouse.companyId,
-        branchId: warehouse.branchId,
-        warehouseId: warehouse.id,
-        catalogItemId: product.id,
-        type: "SALE_OUT",
-        quantityIn: 0,
-        quantityOut: quantity,
-        previousOnHand: balance.onHand,
-        nextOnHand,
-        unitCost: stockUnitCost,
-        totalCost: quantity.mul(stockUnitCost),
-        sourceType: "SALE",
-        sourceId: saleId,
-        reference: product.internalCode,
-        correlationId: saleId,
-        idempotencyKey: `sale:${saleId}:${index}:${saleLine.id}`,
-        responsibleUserId: user.id
-      }
-    });
+    if (delivered) {
+      const nextOnHand = balance.onHand.minus(quantity);
+      await tx.stockBalance.update({
+        where: { id: balance.id },
+        data: { onHand: nextOnHand, version: { increment: 1 } }
+      });
+      await tx.inventoryMovement.create({
+        data: {
+          tenantId: user.tenantId,
+          companyId: warehouse.companyId,
+          branchId: warehouse.branchId,
+          warehouseId: warehouse.id,
+          catalogItemId: product.id,
+          type: "SALE_OUT",
+          quantityIn: 0,
+          quantityOut: quantity,
+          previousOnHand: balance.onHand,
+          nextOnHand,
+          unitCost: stockUnitCost,
+          totalCost: quantity.mul(stockUnitCost),
+          sourceType: "SALE",
+          sourceId: saleId,
+          reference: product.internalCode,
+          correlationId: saleId,
+          idempotencyKey: `sale:${saleId}:${index}:${saleLine.id}`,
+          responsibleUserId: user.id
+        }
+      });
+    } else {
+      await tx.stockBalance.update({
+        where: { id: balance.id },
+        data: { reserved: { increment: quantity }, version: { increment: 1 } }
+      });
+    }
     return {
       subtotal,
       discountAmount,
@@ -237,19 +395,77 @@ export class SalesService {
 
   private async ensureWarehouse(tx: Tx, tenantId: string, warehouseId: string): Promise<WarehouseContext> {
     const warehouse = await tx.warehouse.findFirst({
-      where: { id: warehouseId, tenantId, status: "ACTIVE", company: { status: "ACTIVE" }, branch: { status: "ACTIVE" } }
+      where: { id: warehouseId, tenantId, status: "ACTIVE", company: { status: "ACTIVE" }, branch: { status: "ACTIVE" } },
+      include: { branch: true }
     });
     if (!warehouse) {
       throw new NotFoundException("Bodega activa no encontrada para este tenant.");
     }
-    return warehouse;
+    return {
+      id: warehouse.id,
+      tenantId: warehouse.tenantId,
+      companyId: warehouse.companyId,
+      branchId: warehouse.branchId,
+      establishmentCode: warehouse.branch.sriEstablishmentCode
+    };
   }
 
-  private async ensureCustomer(tx: Tx, tenantId: string, companyId: string, customerId: string): Promise<void> {
+  private async ensureCustomer(tx: Tx, tenantId: string, companyId: string, customerId: string) {
     const customer = await tx.person.findFirst({ where: { id: customerId, tenantId, companyId, status: "ACTIVE", category: "CLIENT" } });
     if (!customer) {
       throw new NotFoundException("Cliente activo no encontrado para esta empresa.");
     }
+    return customer;
+  }
+
+  private async ensurePaymentMethod(tx: Tx, tenantId: string, paymentMethodId?: string) {
+    const paymentMethod = paymentMethodId
+      ? await tx.paymentMethod.findFirst({ where: { id: paymentMethodId, tenantId, status: "ACTIVE" } })
+      : await tx.paymentMethod.findFirst({ where: { tenantId, code: "CASH", status: "ACTIVE" } });
+    if (!paymentMethod) {
+      throw new NotFoundException("Forma de pago activa no encontrada para este tenant.");
+    }
+    return paymentMethod;
+  }
+
+  private async nextDocument(
+    tx: Tx,
+    input: {
+      tenantId: string;
+      companyId: string;
+      documentType: SaleDocumentType;
+      establishmentCode: string;
+      emissionPoint: string;
+    }
+  ) {
+    if (!/^\d{3}$/.test(input.establishmentCode) || !/^\d{3}$/.test(input.emissionPoint)) {
+      throw new BadRequestException("Establecimiento y punto de emision deben tener tres digitos.");
+    }
+    const sequence = await tx.saleDocumentSequence.upsert({
+      where: {
+        tenantId_companyId_documentType_establishmentCode_emissionPoint: {
+          tenantId: input.tenantId,
+          companyId: input.companyId,
+          documentType: input.documentType,
+          establishmentCode: input.establishmentCode,
+          emissionPoint: input.emissionPoint
+        }
+      },
+      update: {},
+      create: input
+    });
+    await tx.$queryRawUnsafe('SELECT id FROM "SaleDocumentSequence" WHERE id = $1::uuid FOR UPDATE', sequence.id);
+    const updated = await tx.saleDocumentSequence.update({
+      where: { id: sequence.id },
+      data: { currentNumber: { increment: 1 } }
+    });
+    const sequential = updated.currentNumber;
+    return {
+      establishmentCode: input.establishmentCode,
+      emissionPoint: input.emissionPoint,
+      sequential,
+      documentNumber: `${input.establishmentCode}-${input.emissionPoint}-${String(sequential).padStart(9, "0")}`
+    };
   }
 
   private async getOrCreateLockedBalance(tx: Tx, tenantId: string, warehouse: WarehouseContext, catalogItemId: string) {
@@ -266,5 +482,63 @@ export class SalesService {
     });
     await tx.$queryRawUnsafe('SELECT id FROM "StockBalance" WHERE id = $1::uuid FOR UPDATE', balance.id);
     return tx.stockBalance.findUniqueOrThrow({ where: { id: balance.id } });
+  }
+
+  private warehouseContext(input: { tenantId: string; companyId: string; branchId: string; warehouseId: string }): WarehouseContext {
+    return { id: input.warehouseId, tenantId: input.tenantId, companyId: input.companyId, branchId: input.branchId, establishmentCode: "" };
+  }
+
+  private async applyReservedSaleOut(
+    tx: Tx,
+    user: AuthenticatedUser,
+    input: {
+      warehouse: WarehouseContext;
+      catalogItemId: string;
+      quantity: Prisma.Decimal;
+      unitCost: Prisma.Decimal;
+      sourceId: string;
+      reference?: string | null;
+      correlationId: string;
+      idempotencyKey: string;
+    }
+  ) {
+    const existing = await tx.inventoryMovement.findUnique({
+      where: { tenantId_idempotencyKey: { tenantId: user.tenantId, idempotencyKey: input.idempotencyKey } }
+    });
+    if (existing) {
+      return existing;
+    }
+    const balance = await this.getOrCreateLockedBalance(tx, user.tenantId, input.warehouse, input.catalogItemId);
+    const nextOnHand = balance.onHand.minus(input.quantity);
+    const nextReserved = balance.reserved.minus(input.quantity);
+    if (nextOnHand.lt(0) || nextReserved.lt(0)) {
+      throw new BadRequestException("La operacion dejaria existencia o reserva negativa.");
+    }
+    await tx.stockBalance.update({
+      where: { id: balance.id },
+      data: { onHand: nextOnHand, reserved: nextReserved, version: { increment: 1 } }
+    });
+    return tx.inventoryMovement.create({
+      data: {
+        tenantId: user.tenantId,
+        companyId: input.warehouse.companyId,
+        branchId: input.warehouse.branchId,
+        warehouseId: input.warehouse.id,
+        catalogItemId: input.catalogItemId,
+        type: "SALE_OUT",
+        quantityIn: 0,
+        quantityOut: input.quantity,
+        previousOnHand: balance.onHand,
+        nextOnHand,
+        unitCost: input.unitCost,
+        totalCost: input.quantity.mul(input.unitCost),
+        sourceType: "SALE",
+        sourceId: input.sourceId,
+        reference: input.reference,
+        correlationId: input.correlationId,
+        idempotencyKey: input.idempotencyKey,
+        responsibleUserId: user.id
+      }
+    });
   }
 }

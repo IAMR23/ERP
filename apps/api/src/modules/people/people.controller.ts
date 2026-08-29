@@ -14,7 +14,7 @@ export class PeopleController {
 
   @RequirePermissions("person.read")
   @Get()
-  list(@Req() request: AuthenticatedRequest, @Query() query: { companyId?: string; category?: PersonCategory; search?: string; page?: number; pageSize?: number }) {
+  list(@Req() request: AuthenticatedRequest, @Query() query: { companyId?: string; category?: PersonCategory; status?: "ACTIVE" | "INACTIVE"; search?: string; page?: number; pageSize?: number }) {
     return this.people.list(request.user!, query);
   }
 

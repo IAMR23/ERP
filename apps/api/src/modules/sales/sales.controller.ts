@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { AuthenticatedRequest } from "../../shared/current-user";
 import { RequirePermissions } from "../../shared/permissions.decorator";
@@ -27,5 +27,17 @@ export class SalesController {
   @Post()
   create(@Req() request: AuthenticatedRequest, @Body() dto: CreateSaleDto) {
     return this.sales.create(request.user!, dto);
+  }
+
+  @RequirePermissions("sale.create")
+  @Patch(":id/confirm-delivery")
+  confirmDelivery(@Req() request: AuthenticatedRequest, @Param("id") id: string) {
+    return this.sales.confirmDelivery(request.user!, id);
+  }
+
+  @RequirePermissions("sale.create")
+  @Patch(":id/void")
+  void(@Req() request: AuthenticatedRequest, @Param("id") id: string) {
+    return this.sales.void(request.user!, id);
   }
 }

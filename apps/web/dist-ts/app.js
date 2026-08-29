@@ -1,8 +1,9 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import { useEffect, useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import { ArrowRightLeft, Banknote, BookOpen, Building2, ClipboardCheck, ClipboardList, Boxes, CreditCard, FolderTree, Home, ImagePlus, KeyRound, Landmark, LogOut, MapPin, PackagePlus, Plus, ReceiptText, Scale, ShieldCheck, Split, Trash2, Truck, UsersRound, WalletCards, Warehouse as WarehouseIcon } from "lucide-react";
+import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ArrowRightLeft, Banknote, BookOpen, Building2, ClipboardCheck, ClipboardList, Boxes, CreditCard, Eye, EyeOff, FolderTree, Home, ImagePlus, KeyRound, Landmark, LogOut, MapPin, PackagePlus, Plus, ReceiptText, Scale, ShieldCheck, Truck, UsersRound, WalletCards, Warehouse as WarehouseIcon } from "lucide-react";
 import { api, getSession, setSession, } from "./api";
+import { SalesPage } from "./sales/SalesPage";
 function useSessionState() {
     const [session, update] = useState(() => getSession());
     const set = (value) => {
@@ -18,6 +19,7 @@ export function App() {
 function LoginPage({ onLogin }) {
     const [email, setEmail] = useState(import.meta.env.VITE_DEMO_EMAIL ?? "admin@example.com");
     const [password, setPassword] = useState(import.meta.env.VITE_DEMO_PASSWORD ?? "");
+    const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState("");
     const navigate = useNavigate();
     async function submit(event) {
@@ -35,11 +37,11 @@ function LoginPage({ onLogin }) {
             setError(err instanceof Error ? err.message : "No se pudo iniciar sesion.");
         }
     }
-    return (_jsx("main", { className: "login-page", children: _jsxs("form", { className: "login-card form", onSubmit: submit, children: [_jsxs("div", { children: [_jsx("h1", { className: "login-title", children: "POS Administrativo" }), _jsx("p", { className: "muted", children: "Acceso seguro por tenant" })] }), error ? _jsx("div", { className: "alert alert--error", children: error }) : null, _jsx(Field, { label: "Correo", children: _jsx("input", { className: "input", value: email, type: "email", required: true, onChange: (e) => setEmail(e.target.value) }) }), _jsx(Field, { label: "Contrasena", children: _jsx("input", { className: "input", value: password, type: "password", required: true, onChange: (e) => setPassword(e.target.value) }) }), _jsxs("button", { className: "btn btn--brand", type: "submit", children: [_jsx(KeyRound, { size: 18 }), " Entrar"] })] }) }));
+    return (_jsx("main", { className: "login-page", children: _jsxs("form", { className: "login-card form", onSubmit: submit, children: [_jsxs("div", { children: [_jsx("h1", { className: "login-title", children: "POS Administrativo" }), _jsx("p", { className: "muted", children: "Acceso seguro por tenant" })] }), error ? _jsx("div", { className: "alert alert--error", children: error }) : null, _jsx(Field, { label: "Correo", children: _jsx("input", { className: "input", value: email, type: "email", required: true, onChange: (e) => setEmail(e.target.value) }) }), _jsx(Field, { label: "Contrasena", children: _jsxs("div", { className: "password-input", children: [_jsx("input", { className: "input password-input__control", value: password, type: showPassword ? "text" : "password", required: true, onChange: (e) => setPassword(e.target.value) }), _jsx("button", { "aria-label": showPassword ? "Ocultar clave" : "Mostrar clave", className: "password-input__toggle", onClick: () => setShowPassword((visible) => !visible), title: showPassword ? "Ocultar clave" : "Mostrar clave", type: "button", children: showPassword ? _jsx(EyeOff, { size: 18 }) : _jsx(Eye, { size: 18 }) })] }) }), _jsxs("button", { className: "btn btn--brand", type: "submit", children: [_jsx(KeyRound, { size: 18 }), " Entrar"] })] }) }));
 }
 function Shell({ session, onLogout }) {
     const links = [
-        ["/", "Dashboard", Home],
+        ["/", "Home", Home],
         ["/payment-methods", "Formas de pago", WalletCards],
         ["/customer-types", "Tipos de cliente", UsersRound],
         ["/companies", "Empresas", Building2],
@@ -59,7 +61,7 @@ function Shell({ session, onLogout }) {
         ["/adjustments", "Ajustes", Scale],
         ["/counts", "Conteos", ClipboardCheck]
     ];
-    return (_jsxs("div", { className: "app-shell", children: [_jsxs("aside", { className: "sidebar", children: [_jsx("div", { className: "sidebar__brand", children: "MASCOTA URBANA POS" }), _jsx("nav", { className: "sidebar__nav", children: links.map(([to, label, Icon]) => (_jsxs(NavLink, { to: to, className: ({ isActive }) => `sidebar__link${isActive ? " sidebar__link--active" : ""}`, children: [_jsx(Icon, { size: 18 }), " ", label] }, to))) })] }), _jsxs("div", { className: "main-area", children: [_jsxs("header", { className: "topbar", children: [_jsxs("div", { children: [_jsx("strong", { children: session.user.name }), _jsx("div", { className: "muted", children: session.user.email })] }), _jsxs("button", { className: "btn btn--secondary", type: "button", onClick: onLogout, children: [_jsx(LogOut, { size: 18 }), " Salir"] })] }), _jsx("main", { className: "page", children: _jsxs(Routes, { children: [_jsx(Route, { path: "/", element: _jsx(Dashboard, {}) }), _jsx(Route, { path: "payment-methods", element: _jsx(PaymentMethodsPage, {}) }), _jsx(Route, { path: "customer-types", element: _jsx(CustomerTypesPage, {}) }), _jsx(Route, { path: "companies", element: _jsx(CompaniesPage, {}) }), _jsx(Route, { path: "branches", element: _jsx(BranchesPage, {}) }), _jsx(Route, { path: "roles", element: _jsx(RolesPage, {}) }), _jsx(Route, { path: "categories", element: _jsx(CategoriesPage, {}) }), _jsx(Route, { path: "subcategories", element: _jsx(SubcategoriesPage, {}) }), _jsx(Route, { path: "items", element: _jsx(ItemsPage, {}) }), _jsx(Route, { path: "items/:id", element: _jsx(ItemDetailPage, {}) }), _jsx(Route, { path: "people", element: _jsx(PeoplePage, {}) }), _jsx(Route, { path: "sales", element: _jsx(SalesPage, {}) }), _jsx(Route, { path: "suppliers", element: _jsx(SuppliersPage, {}) }), _jsx(Route, { path: "warehouses", element: _jsx(WarehousesPage, {}) }), _jsx(Route, { path: "inventory", element: _jsx(InventoryBalancesPage, {}) }), _jsx(Route, { path: "stock-entries", element: _jsx(StockEntriesPage, {}) }), _jsx(Route, { path: "kardex", element: _jsx(KardexPage, {}) }), _jsx(Route, { path: "transfers", element: _jsx(TransfersPage, {}) }), _jsx(Route, { path: "adjustments", element: _jsx(AdjustmentsPage, {}) }), _jsx(Route, { path: "counts", element: _jsx(CountsPage, {}) }), _jsx(Route, { path: "403", element: _jsx(SimplePage, { title: "403", text: "No tienes permisos para esta pagina." }) }), _jsx(Route, { path: "*", element: _jsx(SimplePage, { title: "404", text: "La pagina solicitada no existe." }) })] }) })] })] }));
+    return (_jsxs("div", { className: "app-shell", children: [_jsxs("aside", { className: "sidebar", children: [_jsx("div", { className: "sidebar__brand", children: "MASCOTA URBANA POS" }), _jsx("nav", { className: "sidebar__nav", children: links.map(([to, label, Icon]) => (_jsxs(NavLink, { to: to, className: ({ isActive }) => `sidebar__link${isActive ? " sidebar__link--active" : ""}`, children: [_jsx(Icon, { size: 18 }), " ", label] }, to))) })] }), _jsxs("div", { className: "main-area", children: [_jsxs("header", { className: "topbar", children: [_jsxs("div", { children: [_jsx("strong", { children: session.user.name }), _jsx("div", { className: "muted", children: session.user.email })] }), _jsxs("button", { className: "btn btn--secondary", type: "button", onClick: onLogout, children: [_jsx(LogOut, { size: 18 }), " Salir"] })] }), _jsx("main", { className: "page", children: _jsxs(Routes, { children: [_jsx(Route, { path: "/", element: _jsx(HomePage, {}) }), _jsx(Route, { path: "payment-methods", element: _jsx(PaymentMethodsPage, {}) }), _jsx(Route, { path: "customer-types", element: _jsx(CustomerTypesPage, {}) }), _jsx(Route, { path: "companies", element: _jsx(CompaniesPage, {}) }), _jsx(Route, { path: "branches", element: _jsx(BranchesPage, {}) }), _jsx(Route, { path: "roles", element: _jsx(RolesPage, {}) }), _jsx(Route, { path: "categories", element: _jsx(CategoriesPage, {}) }), _jsx(Route, { path: "subcategories", element: _jsx(SubcategoriesPage, {}) }), _jsx(Route, { path: "items", element: _jsx(ItemsPage, {}) }), _jsx(Route, { path: "items/:id", element: _jsx(ItemDetailPage, {}) }), _jsx(Route, { path: "people", element: _jsx(PeoplePage, {}) }), _jsx(Route, { path: "sales", element: _jsx(SalesPage, { session: session }) }), _jsx(Route, { path: "suppliers", element: _jsx(SuppliersPage, {}) }), _jsx(Route, { path: "warehouses", element: _jsx(WarehousesPage, {}) }), _jsx(Route, { path: "inventory", element: _jsx(InventoryBalancesPage, {}) }), _jsx(Route, { path: "stock-entries", element: _jsx(StockEntriesPage, {}) }), _jsx(Route, { path: "kardex", element: _jsx(KardexPage, {}) }), _jsx(Route, { path: "transfers", element: _jsx(TransfersPage, {}) }), _jsx(Route, { path: "adjustments", element: _jsx(AdjustmentsPage, {}) }), _jsx(Route, { path: "counts", element: _jsx(CountsPage, {}) }), _jsx(Route, { path: "403", element: _jsx(SimplePage, { title: "403", text: "No tienes permisos para esta pagina." }) }), _jsx(Route, { path: "*", element: _jsx(SimplePage, { title: "404", text: "La pagina solicitada no existe." }) })] }) })] })] }));
 }
 function PageHeader({ title, action }) {
     return (_jsxs("div", { className: "page-header", children: [_jsxs("div", { children: [_jsxs("div", { className: "breadcrumbs", children: ["Inicio / ", title] }), _jsx("h1", { className: "page-title", children: title })] }), action] }));
@@ -70,53 +72,46 @@ function Field({ label, children }) {
 function StatusBadge({ status }) {
     return _jsx("span", { className: `badge ${status === "ACTIVE" ? "badge--active" : "badge--inactive"}`, children: status === "ACTIVE" ? "Activo" : "Inactivo" });
 }
-function Dashboard() {
-    return (_jsxs(_Fragment, { children: [_jsx(PageHeader, { title: "Dashboard" }), _jsxs("div", { className: "stat-grid", children: [_jsxs("div", { className: "card", children: [_jsx("strong", { children: "Base funcional" }), _jsx("p", { className: "muted", children: "Auth, tenant, empresas, sucursales, roles, catalogo, proveedores e inventario." })] }), _jsxs("div", { className: "card", children: [_jsx("strong", { children: "Inventario" }), _jsx("p", { className: "muted", children: "Ingresos, kardex, transferencias, ajustes, conteos y costo promedio movil." })] })] })] }));
-}
-const paymentMethods = [
+const homeActions = [
     {
-        code: "TRANSFER",
-        name: "Transferencia",
-        Icon: Landmark,
-        settlement: "Conciliacion bancaria",
-        proof: "Numero de comprobante",
-        availability: "Activo en caja y ventas"
+        label: "Crear una factura electronica",
+        Icon: ReceiptText
     },
     {
-        code: "CASH",
-        name: "Efectivo",
-        Icon: Banknote,
-        settlement: "Cierre de caja",
-        proof: "No requiere comprobante",
-        availability: "Activo en caja"
+        label: "Consultar documentos",
+        Icon: BookOpen
     },
     {
-        code: "CREDIT_CARD",
-        name: "Tarjeta de credito",
-        Icon: CreditCard,
-        settlement: "Voucher / lote POS",
-        proof: "Numero de autorizacion",
-        availability: "Activo en caja y ventas"
+        label: "Crear un producto",
+        Icon: PackagePlus
     },
     {
-        code: "DEBIT_CARD",
-        name: "Tarjeta de debito",
-        Icon: CreditCard,
-        settlement: "Voucher / lote POS",
-        proof: "Numero de autorizacion",
-        availability: "Activo en caja y ventas"
-    },
-    {
-        code: "SPLIT",
-        name: "Pagos compartidos",
-        Icon: Split,
-        settlement: "Detalle por forma aplicada",
-        proof: "Multiples comprobantes",
-        availability: "Activo en ventas"
+        label: "Registrar una persona",
+        Icon: UsersRound,
+        to: "/people?new=1"
     }
 ];
+function HomePage() {
+    return (_jsxs(_Fragment, { children: [_jsx(PageHeader, { title: "Dashboard" }), _jsxs("section", { className: "home-panel", children: [_jsx("h2", { className: "home-panel__title", children: "Que deseas hacer?" }), _jsx("div", { className: "home-actions", children: homeActions.map(({ label, Icon, ...action }) => "to" in action ? (_jsxs(Link, { className: "home-action", to: action.to, children: [_jsx("span", { className: "home-action__icon", children: _jsx(Icon, { size: 30 }) }), _jsx("span", { className: "home-action__label", children: label })] }, label)) : (_jsxs("button", { className: "home-action home-action--static", type: "button", children: [_jsx("span", { className: "home-action__icon", children: _jsx(Icon, { size: 30 }) }), _jsx("span", { className: "home-action__label", children: label })] }, label))) })] })] }));
+}
 function PaymentMethodsPage() {
-    return (_jsxs(_Fragment, { children: [_jsx(PageHeader, { title: "Formas de pago" }), _jsx("div", { className: "payment-method-grid", children: paymentMethods.map((method) => (_jsxs("article", { className: "payment-method-card", children: [_jsx("div", { className: "payment-method-card__icon", children: _jsx(method.Icon, { size: 22 }) }), _jsxs("div", { children: [_jsx("strong", { children: method.name }), _jsx("p", { className: "muted", children: method.availability })] })] }, method.code))) }), _jsx("div", { className: "table-wrap", children: _jsxs("table", { className: "table", children: [_jsx("thead", { children: _jsxs("tr", { children: [_jsx("th", { children: "Codigo" }), _jsx("th", { children: "Forma de pago" }), _jsx("th", { children: "Validacion" }), _jsx("th", { children: "Conciliacion" }), _jsx("th", { children: "Estado" })] }) }), _jsx("tbody", { children: paymentMethods.map((method) => (_jsxs("tr", { children: [_jsx("td", { children: method.code }), _jsx("td", { children: method.name }), _jsx("td", { children: method.proof }), _jsx("td", { children: method.settlement }), _jsx("td", { children: _jsx(StatusBadge, { status: "ACTIVE" }) })] }, method.code))) })] }) })] }));
+    const [paymentMethods, setPaymentMethods] = useState([]);
+    useEffect(() => {
+        void api("/payment-methods").then(setPaymentMethods);
+    }, []);
+    return (_jsxs(_Fragment, { children: [_jsx(PageHeader, { title: "Formas de pago" }), _jsx("div", { className: "payment-method-grid", children: paymentMethods.map((method) => {
+                    const Icon = paymentMethodIcon(method.code);
+                    return (_jsxs("article", { className: "payment-method-card", children: [_jsx("div", { className: "payment-method-card__icon", children: _jsx(Icon, { size: 22 }) }), _jsxs("div", { children: [_jsx("strong", { children: method.name }), _jsx("p", { className: "muted", children: "Activo en ventas" })] })] }, method.code));
+                }) }), _jsx("div", { className: "table-wrap", children: _jsxs("table", { className: "table", children: [_jsx("thead", { children: _jsxs("tr", { children: [_jsx("th", { children: "Codigo" }), _jsx("th", { children: "Forma de pago" }), _jsx("th", { children: "Estado" })] }) }), _jsx("tbody", { children: paymentMethods.map((method) => (_jsxs("tr", { children: [_jsx("td", { children: method.code }), _jsx("td", { children: method.name }), _jsx("td", { children: _jsx(StatusBadge, { status: method.status }) })] }, method.code))) })] }) })] }));
+}
+function paymentMethodIcon(code) {
+    if (code.includes("CARD")) {
+        return CreditCard;
+    }
+    if (code.includes("TRANSFER")) {
+        return Landmark;
+    }
+    return Banknote;
 }
 const customerTypes = [
     {
@@ -347,6 +342,7 @@ function ItemDetailPage() {
     return _jsxs(_Fragment, { children: [_jsx(PageHeader, { title: item.name }), error ? _jsx("div", { className: "alert alert--error", children: error }) : null, _jsxs("div", { className: "card stack", children: [_jsxs("div", { children: [_jsx("strong", { children: item.internalCode }), _jsxs("p", { className: "muted", children: [item.branch?.name, " / ", item.subcategory.category.name, " / ", item.subcategory.name] })] }), _jsx("div", { className: "table-wrap", children: _jsx("table", { className: "table", children: _jsxs("tbody", { children: [_jsxs("tr", { children: [_jsx("th", { children: "Descripcion" }), _jsx("td", { children: item.description })] }), _jsxs("tr", { children: [_jsx("th", { children: "Modelo" }), _jsx("td", { children: item.model })] }), _jsxs("tr", { children: [_jsx("th", { children: "Precio unitario" }), _jsx("td", { children: item.unitPrice })] }), _jsxs("tr", { children: [_jsx("th", { children: "PVP" }), _jsx("td", { children: item.pvp })] }), _jsxs("tr", { children: [_jsx("th", { children: "Precio final" }), _jsx("td", { children: item.finalPrice })] }), _jsxs("tr", { children: [_jsx("th", { children: "Estado" }), _jsx("td", { children: _jsx(StatusBadge, { status: item.status }) })] }), _jsxs("tr", { children: [_jsx("th", { children: "Fecha de creacion" }), _jsx("td", { children: formatDateTime(item.createdAt) })] }), _jsxs("tr", { children: [_jsx("th", { children: "Fecha de actualizacion" }), _jsx("td", { children: formatDateTime(item.updatedAt) })] })] }) }) }), item.subcategory.category.type === "PRODUCT" ? _jsxs("form", { className: "cluster", onSubmit: upload, children: [_jsx("input", { className: "input", type: "file", accept: "image/png,image/jpeg,image/webp", required: true, onChange: (e) => setFile(e.target.files?.[0] ?? null) }), _jsxs("button", { className: "btn btn--primary", children: [_jsx(ImagePlus, { size: 18 }), " Subir imagen"] })] }) : _jsx("div", { className: "alert alert--info", children: "Los servicios no administran imagenes de producto." }), _jsx("div", { className: "image-grid", children: item.images.map((image) => _jsxs("div", { className: "image-card", children: [_jsx("div", { className: "image-card__preview", children: "Imagen" }), _jsxs("div", { className: "image-card__body", children: [_jsx("strong", { children: image.originalFileName }), _jsxs("span", { className: "muted", children: [image.width, "x", image.height, " / ", (image.sizeBytes / 1024).toFixed(0), " KB"] }), image.isPrimary ? _jsx(StatusBadge, { status: "ACTIVE" }) : null, _jsx("button", { className: "btn btn--secondary", onClick: () => api(`/catalog/items/${item.id}/images/${image.id}/primary`, { method: "PATCH" }).then(load), children: "Principal" })] })] }, image.id)) })] })] });
 }
 function PeoplePage() {
+    const [searchParams, setSearchParams] = useSearchParams();
     const [companies, setCompanies] = useState([]);
     const [data, setData] = useState([]);
     const [editing, setEditing] = useState(null);
@@ -357,124 +353,21 @@ function PeoplePage() {
     // The category state is the filter boundary for this listing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => void load(), [category]);
+    useEffect(() => {
+        if (searchParams.get("new") === "1") {
+            window.setTimeout(() => {
+                setEditing(null);
+                setOpen(true);
+                setSearchParams({}, { replace: true });
+            }, 0);
+        }
+    }, [searchParams, setSearchParams]);
     return _jsxs(_Fragment, { children: [_jsx(PageHeader, { title: "Personas", action: _jsxs("button", { className: "btn btn--primary", onClick: () => { setEditing(null); setOpen(true); }, children: [_jsx(Plus, { size: 18 }), " Nueva persona"] }) }), error ? _jsx("div", { className: "alert alert--error", children: error }) : null, _jsx("div", { className: "card", children: _jsx("form", { className: "cluster", children: _jsx(Field, { label: "Categoria", children: _jsxs("select", { className: "select", value: category, onChange: (event) => setCategory(event.target.value), children: [_jsx("option", { value: "", children: "Todas" }), _jsx("option", { value: "CLIENT", children: "Clientes" }), _jsx("option", { value: "SUPPLIER", children: "Proveedores" }), _jsx("option", { value: "EMPLOYEE", children: "Empleados" })] }) }) }) }), _jsx("div", { className: "table-wrap", children: _jsxs("table", { className: "table", children: [_jsx("thead", { children: _jsxs("tr", { children: [_jsx("th", { children: "Nombre" }), _jsx("th", { children: "Categoria" }), _jsx("th", { children: "Cedula/RUC" }), _jsx("th", { children: "Empresa" }), _jsx("th", { children: "Contacto" }), _jsx("th", { children: "Estado" }), _jsx("th", {})] }) }), _jsx("tbody", { children: data.map((row) => _jsxs("tr", { children: [_jsx("td", { children: row.name }), _jsx("td", { children: personCategoryLabel(row.category) }), _jsxs("td", { children: [row.identificationNumber, _jsx("div", { className: "muted", children: personIdentificationLabel(row.identificationType) })] }), _jsx("td", { children: row.company?.tradeName }), _jsxs("td", { children: [row.email, _jsx("div", { className: "muted", children: row.phone })] }), _jsx("td", { children: _jsx(StatusBadge, { status: row.status }) }), _jsxs("td", { className: "row-actions", children: [_jsx("button", { className: "btn btn--secondary", onClick: () => { setEditing(row); setOpen(true); }, children: "Editar" }), _jsx("button", { className: "btn btn--danger", onClick: () => api(`/people/${row.id}/disable`, { method: "PATCH" }).then(load).catch((err) => setError(String(err))), children: "Desactivar" })] })] }, row.id)) })] }) }), open ? _jsx(PersonModal, { person: editing, companies: companies, onClose: () => setOpen(false), onSaved: () => { setOpen(false); void load(); } }) : null] });
 }
 function PersonModal({ person, companies, onClose, onSaved }) {
     const [form, setForm] = useState({ companyId: person?.companyId ?? companies[0]?.id ?? "", category: person?.category ?? "CLIENT", customerType: person?.customerType ?? "FINAL_CONSUMER", identificationType: person?.identificationType ?? "CEDULA", identificationNumber: person?.identificationNumber ?? "", name: person?.name ?? "", email: person?.email ?? "", phone: person?.phone ?? "" });
     const submit = async (event) => { event.preventDefault(); await api(person ? `/people/${person.id}` : "/people", { method: person ? "PATCH" : "POST", body: JSON.stringify({ ...form, companyId: form.companyId || companies[0]?.id }) }); onSaved(); };
     return _jsx(Modal, { title: person ? "Editar persona" : "Crear persona", onClose: onClose, children: _jsxs("form", { className: "form", onSubmit: submit, children: [_jsxs("div", { className: "form-grid", children: [_jsx(Field, { label: "Empresa", children: _jsx("select", { className: "select", value: form.companyId, required: true, onChange: (event) => setForm({ ...form, companyId: event.target.value }), children: companies.map((company) => _jsx("option", { value: company.id, children: company.tradeName }, company.id)) }) }), _jsx(Field, { label: "Categoria", children: _jsxs("select", { className: "select", value: form.category, onChange: (event) => setForm({ ...form, category: event.target.value }), children: [_jsx("option", { value: "CLIENT", children: "Cliente" }), _jsx("option", { value: "SUPPLIER", children: "Proveedor" }), _jsx("option", { value: "EMPLOYEE", children: "Empleado" })] }) }), _jsx(Field, { label: "Tipo cliente", children: _jsxs("select", { className: "select", value: form.customerType, onChange: (event) => setForm({ ...form, customerType: event.target.value }), children: [_jsx("option", { value: "FINAL_CONSUMER", children: "Consumidor final" }), _jsx("option", { value: "RETAIL", children: "Minorista" }), _jsx("option", { value: "WHOLESALE", children: "Mayorista" })] }) }), _jsx(Field, { label: "Tipo ID", children: _jsxs("select", { className: "select", value: form.identificationType, onChange: (event) => setForm({ ...form, identificationType: event.target.value }), children: [_jsx("option", { value: "CEDULA", children: "Cedula" }), _jsx("option", { value: "RUC", children: "RUC" }), _jsx("option", { value: "PASSPORT", children: "Pasaporte" }), _jsx("option", { value: "OTHER", children: "Otro" })] }) }), ["identificationNumber", "name", "email", "phone"].map((key) => _jsx(Field, { label: labelFor(key), children: _jsx("input", { className: "input", value: form[key], type: key === "email" ? "email" : "text", required: ["identificationNumber", "name"].includes(key), onChange: (event) => setForm({ ...form, [key]: event.target.value }) }) }, key))] }), _jsx(ModalActions, { onClose: onClose })] }) });
-}
-function SalesPage() {
-    const [companies, setCompanies] = useState([]);
-    const [warehouses, setWarehouses] = useState([]);
-    const [people, setPeople] = useState([]);
-    const [balances, setBalances] = useState([]);
-    const [taxRates, setTaxRates] = useState([]);
-    const [sales, setSales] = useState([]);
-    const [warehouseId, setWarehouseId] = useState("");
-    const [customerSearch, setCustomerSearch] = useState("");
-    const [customerId, setCustomerId] = useState("");
-    const [customerType, setCustomerType] = useState("FINAL_CONSUMER");
-    const [description, setDescription] = useState("");
-    const [lines, setLines] = useState([]);
-    const [showPersonForm, setShowPersonForm] = useState(false);
-    const [personForm, setPersonForm] = useState({ identificationType: "CEDULA", identificationNumber: "", name: "", email: "", phone: "", customerType: "FINAL_CONSUMER" });
-    const [error, setError] = useState("");
-    const load = () => Promise.all([api("/companies"), api("/warehouses"), api("/people?category=CLIENT"), api("/inventory/balances"), api("/catalog/tax-rates"), api("/sales")]).then(([companyPage, warehousePage, peoplePage, balancePage, taxRateRows, salePage]) => {
-        setCompanies(companyPage.data);
-        setWarehouses(warehousePage.data);
-        setPeople(peoplePage.data);
-        setBalances(balancePage.data);
-        setTaxRates(taxRateRows);
-        setSales(salePage.data);
-        setWarehouseId((old) => old || warehousePage.data[0]?.id || "");
-    });
-    useEffect(() => void load(), []);
-    const selectedWarehouse = warehouses.find((warehouse) => warehouse.id === warehouseId);
-    const warehouseBalances = balances.filter((balance) => balance.warehouseId === warehouseId && Number(balance.available) > 0 && balance.catalogItem.subcategory.category.type === "PRODUCT");
-    const filteredPeople = people.filter((person) => {
-        const needle = customerSearch.trim().toLowerCase();
-        return !needle || person.name.toLowerCase().includes(needle) || person.identificationNumber.toLowerCase().includes(needle);
-    }).slice(0, 8);
-    const discountRate = customerDiscountRate(customerType);
-    const totals = lines.reduce((acc, line) => {
-        const quantity = Number(line.quantity || 0);
-        const unitPrice = Number(line.unitPrice || 0);
-        const subtotal = quantity * unitPrice;
-        const discount = subtotal * discountRate / 100;
-        const net = subtotal - discount;
-        const taxRate = taxRates.find((rate) => rate.id === line.taxRateId);
-        const taxPercent = line.applyTax ? Number(taxRate?.ratePercent ?? 0) : 0;
-        const tax = net * taxPercent / 100;
-        return { subtotal: acc.subtotal + subtotal, discount: acc.discount + discount, taxable: acc.taxable + (taxPercent > 0 ? net : 0), tax: acc.tax + tax, total: acc.total + net + tax };
-    }, { subtotal: 0, discount: 0, taxable: 0, tax: 0, total: 0 });
-    const selectCustomer = (person) => {
-        setCustomerId(person.id);
-        setCustomerSearch(`${person.identificationNumber} - ${person.name}`);
-        setCustomerType(person.customerType ?? "FINAL_CONSUMER");
-    };
-    const createCustomer = async () => {
-        setError("");
-        if (!selectedWarehouse && companies.length === 0) {
-            setError("Debes tener una empresa activa para crear el cliente.");
-            return;
-        }
-        if (!personForm.identificationNumber.trim() || !personForm.name.trim()) {
-            setError("Cedula/RUC y nombre son requeridos para crear el cliente.");
-            return;
-        }
-        try {
-            const person = await api("/people", {
-                method: "POST",
-                body: JSON.stringify({ companyId: selectedWarehouse?.companyId || companies[0]?.id, category: "CLIENT", ...personForm })
-            });
-            setPeople((old) => [person, ...old]);
-            selectCustomer(person);
-            setShowPersonForm(false);
-            setPersonForm({ identificationType: "CEDULA", identificationNumber: "", name: "", email: "", phone: "", customerType: "FINAL_CONSUMER" });
-        }
-        catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
-        }
-    };
-    const setProduct = (index, catalogItemId) => {
-        const balance = warehouseBalances.find((row) => row.catalogItemId === catalogItemId);
-        const taxRateId = balance?.catalogItem.taxRateId ?? taxRates[0]?.id ?? "";
-        setLines((old) => old.map((line, lineIndex) => lineIndex === index ? { ...line, catalogItemId, quantity: clampQuantity(line.quantity || "1", balance?.available), unitPrice: balance?.catalogItem.finalPrice ?? line.unitPrice, taxRateId, applyTax: Number(balance?.catalogItem.taxRate?.ratePercent ?? 0) > 0 } : line));
-    };
-    const updateQuantity = (index, value) => {
-        setLines((old) => old.map((line, lineIndex) => {
-            if (lineIndex !== index)
-                return line;
-            const balance = warehouseBalances.find((row) => row.catalogItemId === line.catalogItemId);
-            return { ...line, quantity: clampQuantity(value, balance?.available) };
-        }));
-    };
-    const addLine = () => {
-        const balance = warehouseBalances[0];
-        setLines((old) => [...old, { catalogItemId: balance?.catalogItemId ?? "", quantity: balance ? clampQuantity("1", balance.available) : "1", unitPrice: balance?.catalogItem.finalPrice ?? "0.00", taxRateId: balance?.catalogItem.taxRateId ?? taxRates[0]?.id ?? "", applyTax: Number(balance?.catalogItem.taxRate?.ratePercent ?? 0) > 0 }]);
-    };
-    const submit = async (event) => {
-        event.preventDefault();
-        setError("");
-        if (lines.some((line) => !line.catalogItemId || Number(line.quantity) <= 0)) {
-            setError("Cada detalle debe tener producto y cantidad mayor que cero.");
-            return;
-        }
-        try {
-            await api("/sales", {
-                method: "POST",
-                body: JSON.stringify({ warehouseId, customerId: customerId || undefined, customerType, description, lines })
-            });
-            setLines([]);
-            setDescription("");
-            await load();
-        }
-        catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
-        }
-    };
-    return _jsxs(_Fragment, { children: [_jsx(PageHeader, { title: "Ventas" }), error ? _jsx("div", { className: "alert alert--error", children: error }) : null, _jsx("div", { className: "card", children: _jsxs("form", { className: "form", onSubmit: submit, children: [_jsxs("div", { className: "form-grid", children: [_jsx(Field, { label: "Bodega", children: _jsx("select", { className: "select", value: warehouseId, required: true, onChange: (event) => { setWarehouseId(event.target.value); setLines([]); }, children: warehouses.map((warehouse) => _jsx("option", { value: warehouse.id, children: warehouse.name }, warehouse.id)) }) }), _jsx(Field, { label: "Cliente", children: _jsx("input", { className: "input", value: customerSearch, placeholder: "Cedula o nombre", onChange: (event) => { setCustomerSearch(event.target.value); setCustomerId(""); } }) }), _jsx(Field, { label: "Tipo cliente", children: _jsxs("select", { className: "select", value: customerType, onChange: (event) => setCustomerType(event.target.value), children: [_jsx("option", { value: "FINAL_CONSUMER", children: "Consumidor final" }), _jsx("option", { value: "RETAIL", children: "Minorista" }), _jsx("option", { value: "WHOLESALE", children: "Mayorista" })] }) }), _jsx(Field, { label: "Descuento", children: _jsx("input", { className: "input", value: `${discountRate}%`, readOnly: true }) })] }), _jsxs("div", { className: "cluster", children: [filteredPeople.map((person) => _jsxs("button", { className: "btn btn--secondary", type: "button", onClick: () => selectCustomer(person), children: [person.identificationNumber, " - ", person.name] }, person.id)), _jsxs("button", { className: "btn btn--secondary", type: "button", onClick: () => setShowPersonForm(!showPersonForm), children: [_jsx(Plus, { size: 18 }), " Nuevo cliente"] })] }), showPersonForm ? _jsxs("div", { className: "form-grid", children: [_jsx(Field, { label: "Tipo ID", children: _jsxs("select", { className: "select", value: personForm.identificationType, onChange: (event) => setPersonForm({ ...personForm, identificationType: event.target.value }), children: [_jsx("option", { value: "CEDULA", children: "Cedula" }), _jsx("option", { value: "RUC", children: "RUC" }), _jsx("option", { value: "PASSPORT", children: "Pasaporte" }), _jsx("option", { value: "OTHER", children: "Otro" })] }) }), _jsx(Field, { label: "Cedula/RUC", children: _jsx("input", { className: "input", value: personForm.identificationNumber, required: true, onChange: (event) => setPersonForm({ ...personForm, identificationNumber: event.target.value }) }) }), _jsx(Field, { label: "Nombre", children: _jsx("input", { className: "input", value: personForm.name, required: true, onChange: (event) => setPersonForm({ ...personForm, name: event.target.value }) }) }), _jsx(Field, { label: "Tipo cliente", children: _jsxs("select", { className: "select", value: personForm.customerType, onChange: (event) => setPersonForm({ ...personForm, customerType: event.target.value }), children: [_jsx("option", { value: "FINAL_CONSUMER", children: "Consumidor final" }), _jsx("option", { value: "RETAIL", children: "Minorista" }), _jsx("option", { value: "WHOLESALE", children: "Mayorista" })] }) }), _jsx(Field, { label: "Correo", children: _jsx("input", { className: "input", value: personForm.email, type: "email", onChange: (event) => setPersonForm({ ...personForm, email: event.target.value }) }) }), _jsx(Field, { label: "Telefono", children: _jsx("input", { className: "input", value: personForm.phone, onChange: (event) => setPersonForm({ ...personForm, phone: event.target.value }) }) }), _jsxs("button", { className: "btn btn--primary", type: "button", onClick: createCustomer, children: [_jsx(Plus, { size: 18 }), " Guardar cliente"] })] }) : null, _jsx("div", { className: "table-wrap", children: _jsxs("table", { className: "table", children: [_jsx("thead", { children: _jsxs("tr", { children: [_jsx("th", { children: "Cant." }), _jsx("th", { children: "Producto" }), _jsx("th", { children: "Stock" }), _jsx("th", { children: "Precio U." }), _jsx("th", { children: "IVA" }), _jsx("th", { children: "Desc." }), _jsx("th", { children: "Subtotal" }), _jsx("th", {})] }) }), _jsx("tbody", { children: lines.map((line, index) => { const balance = warehouseBalances.find((row) => row.catalogItemId === line.catalogItemId); const quantity = Number(line.quantity || 0); const unitPrice = Number(line.unitPrice || 0); const subtotal = quantity * unitPrice; const discount = subtotal * discountRate / 100; const taxRate = taxRates.find((rate) => rate.id === line.taxRateId); const tax = line.applyTax ? (subtotal - discount) * Number(taxRate?.ratePercent ?? 0) / 100 : 0; return _jsxs("tr", { children: [_jsx("td", { children: _jsx("input", { className: "input", value: line.quantity, inputMode: "decimal", onChange: (event) => updateQuantity(index, event.target.value) }) }), _jsx("td", { children: _jsx("select", { className: "select", value: line.catalogItemId, onChange: (event) => setProduct(index, event.target.value), children: warehouseBalances.map((row) => _jsxs("option", { value: row.catalogItemId, children: [row.catalogItem.internalCode, " - ", row.catalogItem.name] }, row.id)) }) }), _jsx("td", { children: balance?.available ?? "0" }), _jsx("td", { children: _jsx("input", { className: "input", value: line.unitPrice, inputMode: "decimal", onChange: (event) => setLines((old) => old.map((row, lineIndex) => lineIndex === index ? { ...row, unitPrice: normalizeMoneyInput(event.target.value) } : row)) }) }), _jsx("td", { children: _jsxs("label", { className: "cluster", children: [_jsx("input", { type: "checkbox", checked: line.applyTax, onChange: (event) => setLines((old) => old.map((row, lineIndex) => lineIndex === index ? { ...row, applyTax: event.target.checked } : row)) }), _jsx("select", { className: "select", value: line.taxRateId, disabled: !line.applyTax, onChange: (event) => setLines((old) => old.map((row, lineIndex) => lineIndex === index ? { ...row, taxRateId: event.target.value } : row)), children: taxRates.map((rate) => _jsx("option", { value: rate.id, children: rate.name }, rate.id)) })] }) }), _jsx("td", { children: formatMoney(discount) }), _jsx("td", { children: formatMoney(subtotal - discount + tax) }), _jsx("td", { children: _jsx("button", { className: "btn btn--danger", type: "button", onClick: () => setLines((old) => old.filter((_, lineIndex) => lineIndex !== index)), children: _jsx(Trash2, { size: 16 }) }) })] }, index); }) })] }) }), _jsxs("div", { className: "cluster", children: [_jsxs("button", { className: "btn btn--secondary", type: "button", onClick: addLine, children: [_jsx(Plus, { size: 18 }), " Agregar detalle"] }), _jsxs("button", { className: "btn btn--primary", disabled: !warehouseId || lines.length === 0, children: [_jsx(ReceiptText, { size: 18 }), " Guardar venta"] })] }), _jsx(Field, { label: "Descripcion", children: _jsx("textarea", { className: "input", value: description, rows: 3, onChange: (event) => setDescription(event.target.value) }) })] }) }), _jsx("div", { className: "table-wrap", children: _jsx("table", { className: "table", children: _jsxs("tbody", { children: [_jsxs("tr", { children: [_jsx("th", { children: "Subtotal" }), _jsx("td", { children: formatMoney(totals.subtotal) })] }), _jsxs("tr", { children: [_jsx("th", { children: "Descuento" }), _jsx("td", { children: formatMoney(totals.discount) })] }), _jsxs("tr", { children: [_jsx("th", { children: "Base IVA" }), _jsx("td", { children: formatMoney(totals.taxable) })] }), _jsxs("tr", { children: [_jsx("th", { children: "IVA" }), _jsx("td", { children: formatMoney(totals.tax) })] }), _jsxs("tr", { children: [_jsx("th", { children: "Total" }), _jsx("td", { children: formatMoney(totals.total) })] })] }) }) }), _jsx("div", { className: "table-wrap", children: _jsxs("table", { className: "table", children: [_jsx("thead", { children: _jsxs("tr", { children: [_jsx("th", { children: "Fecha" }), _jsx("th", { children: "Cliente" }), _jsx("th", { children: "Tipo" }), _jsx("th", { children: "Bodega" }), _jsx("th", { children: "Total" }), _jsx("th", { children: "Estado" })] }) }), _jsx("tbody", { children: sales.map((sale) => _jsxs("tr", { children: [_jsx("td", { children: formatDateTime(sale.createdAt) }), _jsx("td", { children: sale.customer?.name ?? "Consumidor final" }), _jsx("td", { children: customerTypeLabel(sale.customerType) }), _jsx("td", { children: sale.warehouse?.name }), _jsx("td", { children: formatMoney(Number(sale.total)) }), _jsx("td", { children: sale.status })] }, sale.id)) })] }) })] });
 }
 function SuppliersPage() {
     const [companies, setCompanies] = useState([]);
@@ -574,33 +467,6 @@ function personCategoryLabel(category) {
 }
 function personIdentificationLabel(type) {
     return { CEDULA: "Cedula", RUC: "RUC", PASSPORT: "Pasaporte", OTHER: "Otro" }[type];
-}
-function customerTypeLabel(type) {
-    return { WHOLESALE: "Mayorista", RETAIL: "Minorista", FINAL_CONSUMER: "Consumidor final" }[type];
-}
-function customerDiscountRate(type) {
-    return { WHOLESALE: 5, RETAIL: 3, FINAL_CONSUMER: 0 }[type];
-}
-function clampQuantity(value, maxValue) {
-    if (value === "") {
-        return "";
-    }
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed)) {
-        return "0";
-    }
-    const max = Number(maxValue ?? parsed);
-    return String(Math.max(0, Math.min(parsed, Number.isFinite(max) ? max : parsed)));
-}
-function normalizeMoneyInput(value) {
-    if (value === "") {
-        return "";
-    }
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? String(Math.max(0, parsed)) : "0";
-}
-function formatMoney(value) {
-    return value.toLocaleString("es-EC", { style: "currency", currency: "USD" });
 }
 function labelFor(key) {
     return {

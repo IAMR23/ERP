@@ -9,6 +9,7 @@ import type { PersonDto } from "./people.dto";
 type PeopleQuery = {
   companyId?: string;
   category?: PersonCategory;
+  status?: "ACTIVE" | "INACTIVE";
   search?: string;
   page?: number;
   pageSize?: number;
@@ -27,6 +28,7 @@ export class PeopleService {
       tenantId: user.tenantId,
       ...(query.companyId ? { companyId: query.companyId } : {}),
       ...(query.category ? { category: query.category } : {}),
+      ...(query.status ? { status: query.status } : {}),
       ...(query.search
         ? {
             OR: [

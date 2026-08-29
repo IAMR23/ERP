@@ -87,6 +87,12 @@ async function main(): Promise<void> {
     )
   );
 
+  await prisma.paymentMethod.upsert({
+    where: { tenantId_code: { tenantId: tenant.id, code: "CASH" } },
+    update: { name: "Efectivo", status: "ACTIVE" },
+    create: { tenantId: tenant.id, code: "CASH", name: "Efectivo", status: "ACTIVE" }
+  });
+
   const role = await prisma.role.upsert({
     where: { tenantId_name: { tenantId: tenant.id, name: "Administrador" } },
     update: { description: "Administrador inicial con permisos de fases 1 y 2" },

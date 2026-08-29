@@ -25,6 +25,8 @@ import { WarehousesController } from "./modules/warehouses/warehouses.controller
 import { WarehousesService } from "./modules/warehouses/warehouses.service";
 import { InventoryController } from "./modules/inventory/inventory.controller";
 import { InventoryService } from "./modules/inventory/inventory.service";
+import { PaymentMethodsController } from "./modules/payment-methods/payment-methods.controller";
+import { PaymentMethodsService } from "./modules/payment-methods/payment-methods.service";
 import { SalesController } from "./modules/sales/sales.controller";
 import { SalesService } from "./modules/sales/sales.service";
 
@@ -41,6 +43,7 @@ import { SalesService } from "./modules/sales/sales.service";
     SuppliersController,
     WarehousesController,
     InventoryController,
+    PaymentMethodsController,
     SalesController
   ],
   providers: [
@@ -56,6 +59,7 @@ import { SalesService } from "./modules/sales/sales.service";
     SuppliersService,
     WarehousesService,
     InventoryService,
+    PaymentMethodsService,
     SalesService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: PermissionGuard }

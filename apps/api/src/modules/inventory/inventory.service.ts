@@ -77,6 +77,73 @@ export class InventoryService {
     );
   }
 
+  async saleProducts(user: AuthenticatedUser, query: { warehouseId?: string; search?: string; page?: number; pageSize?: number }) {
+    if (!query.warehouseId) {
+      throw new BadRequestException("Bodega requerida para buscar productos de venta.");
+    }
+    const warehouse = await this.ensureWarehouse(this.prisma, user.tenantId, query.warehouseId);
+    const { skip, take, page, pageSize } = getPagination({ ...query, pageSize: query.pageSize ?? 10 });
+    const search = `%${(query.search ?? "").trim()}%`;
+    const ids = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT balance."id"
+      FROM "StockBalance" AS balance
+      INNER JOIN "CatalogItem" AS item ON item."id" = balance."catalogItemId"
+      INNER JOIN "Subcategory" AS subcategory ON subcategory."id" = item."subcategoryId"
+      INNER JOIN "Category" AS category ON category."id" = subcategory."categoryId"
+      WHERE balance."tenantId" = ${user.tenantId}::uuid
+        AND balance."warehouseId" = ${warehouse.id}::uuid
+        AND balance."branchId" = ${warehouse.branchId}::uuid
+        AND item."tenantId" = ${user.tenantId}::uuid
+        AND item."branchId" = ${warehouse.branchId}::uuid
+        AND item."status" = 'ACTIVE'::"EntityStatus"
+        AND category."type" = 'PRODUCT'::"CatalogType"
+        AND (balance."onHand" - balance."reserved") > 0
+        AND (
+          ${query.search ?? ""} = ''
+          OR item."name" ILIKE ${search}
+          OR item."internalCode" ILIKE ${search}
+          OR item."barcode" ILIKE ${search}
+        )
+      ORDER BY item."name" ASC
+      LIMIT ${take} OFFSET ${skip}
+    `;
+    const countRows = await this.prisma.$queryRaw<Array<{ count: bigint }>>`
+      SELECT COUNT(*) AS count
+      FROM "StockBalance" AS balance
+      INNER JOIN "CatalogItem" AS item ON item."id" = balance."catalogItemId"
+      INNER JOIN "Subcategory" AS subcategory ON subcategory."id" = item."subcategoryId"
+      INNER JOIN "Category" AS category ON category."id" = subcategory."categoryId"
+      WHERE balance."tenantId" = ${user.tenantId}::uuid
+        AND balance."warehouseId" = ${warehouse.id}::uuid
+        AND balance."branchId" = ${warehouse.branchId}::uuid
+        AND item."tenantId" = ${user.tenantId}::uuid
+        AND item."branchId" = ${warehouse.branchId}::uuid
+        AND item."status" = 'ACTIVE'::"EntityStatus"
+        AND category."type" = 'PRODUCT'::"CatalogType"
+        AND (balance."onHand" - balance."reserved") > 0
+        AND (
+          ${query.search ?? ""} = ''
+          OR item."name" ILIKE ${search}
+          OR item."internalCode" ILIKE ${search}
+          OR item."barcode" ILIKE ${search}
+        )
+    `;
+    const rows = ids.length
+      ? await this.prisma.stockBalance.findMany({
+          where: { id: { in: ids.map((row) => row.id) }, tenantId: user.tenantId },
+          include: {
+            warehouse: true,
+            catalogItem: { include: { taxRate: true, subcategory: { include: { category: true } } } }
+          }
+        })
+      : [];
+    const order = new Map(ids.map((row, index) => [row.id, index]));
+    const data = rows
+      .sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0))
+      .map((row) => ({ ...row, available: row.onHand.minus(row.reserved) }));
+    return pageResponse(data, Number(countRows[0]?.count ?? 0), page, pageSize);
+  }
+
   async kardex(user: AuthenticatedUser, query: { warehouseId?: string; productId?: string; type?: string; from?: string; to?: string; page?: number; pageSize?: number }) {
     const { skip, take, page, pageSize } = getPagination(query);
     const where = {

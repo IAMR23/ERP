@@ -148,8 +148,14 @@ enum StockCountStatus {
 }
 
 enum SaleStatus {
+  PENDING_DELIVERY
   CONFIRMED
   VOIDED
+}
+
+enum SaleDocumentType {
+  INVOICE
+  SALES_NOTE
 }
 
 model Tenant {
@@ -181,6 +187,8 @@ model Tenant {
   stockAdjustments  StockAdjustment[]
   stockCounts       StockCount[]
   sales             Sale[]
+  paymentMethods    PaymentMethod[]
+  saleDocumentSequences SaleDocumentSequence[]
 }
 
 model Company {
@@ -213,6 +221,7 @@ model Company {
   stockAdjustments StockAdjustment[]
   stockCounts    StockCount[]
   sales          Sale[]
+  saleDocumentSequences SaleDocumentSequence[]
 
   @@unique([tenantId, ruc])
   @@index([tenantId, status])
@@ -279,6 +288,7 @@ model User {
   approvedCounts StockCount[] @relation("CountApprover")
   createdSales Sale[] @relation("SaleCreator")
   voidedSales Sale[] @relation("SaleVoider")
+  deliveredSales Sale[] @relation("SaleDeliverer")
   inventoryMovements InventoryMovement[]
 
   @@unique([tenantId, email])
@@ -792,39 +802,53 @@ model StockCountLine {
 }
 
 model Sale {
-  id              String       @id @default(uuid()) @db.Uuid
-  tenantId        String       @db.Uuid
-  companyId       String       @db.Uuid
-  branchId        String       @db.Uuid
-  warehouseId     String       @db.Uuid
-  customerId      String?      @db.Uuid
-  customerType    CustomerType @default(FINAL_CONSUMER)
-  status          SaleStatus   @default(CONFIRMED)
-  documentNumber  String?
-  reference       String?
-  description     String?
-  subtotal        Decimal      @default(0) @db.Decimal(18, 6)
-  discountRate    Decimal      @default(0) @db.Decimal(5, 2)
-  discountTotal   Decimal      @default(0) @db.Decimal(18, 6)
-  taxableSubtotal Decimal      @default(0) @db.Decimal(18, 6)
-  taxTotal        Decimal      @default(0) @db.Decimal(18, 6)
-  total           Decimal      @default(0) @db.Decimal(18, 6)
-  correlationId   String       @default(uuid()) @db.Uuid
-  confirmedAt     DateTime     @default(now())
-  voidedAt        DateTime?
-  createdBy       String       @db.Uuid
-  voidedBy        String?      @db.Uuid
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  tenant          Tenant       @relation(fields: [tenantId], references: [id])
-  company         Company      @relation(fields: [companyId], references: [id])
-  branch          Branch       @relation(fields: [branchId], references: [id])
-  warehouse       Warehouse    @relation(fields: [warehouseId], references: [id])
-  customer        Person?      @relation(fields: [customerId], references: [id])
-  creator         User         @relation("SaleCreator", fields: [createdBy], references: [id])
-  voider          User?        @relation("SaleVoider", fields: [voidedBy], references: [id])
-  lines           SaleLine[]
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @db.Uuid
+  companyId         String           @db.Uuid
+  branchId          String           @db.Uuid
+  warehouseId       String           @db.Uuid
+  customerId        String?          @db.Uuid
+  customerType      CustomerType     @default(FINAL_CONSUMER)
+  documentType      SaleDocumentType @default(INVOICE)
+  status            SaleStatus       @default(CONFIRMED)
+  issueDate         DateTime         @default(now())
+  dueDays           Int              @default(0)
+  dueDate           DateTime         @default(now())
+  delivered         Boolean          @default(true)
+  deliveredAt       DateTime?
+  deliveredBy       String?          @db.Uuid
+  establishmentCode String           @default("001")
+  emissionPoint     String           @default("001")
+  sequential        Int?
+  documentNumber    String?
+  purchaseOrder     String?
+  reference         String?
+  description       String?
+  subtotal          Decimal          @default(0) @db.Decimal(18, 6)
+  discountRate      Decimal          @default(0) @db.Decimal(5, 2)
+  discountTotal     Decimal          @default(0) @db.Decimal(18, 6)
+  taxableSubtotal   Decimal          @default(0) @db.Decimal(18, 6)
+  taxTotal          Decimal          @default(0) @db.Decimal(18, 6)
+  total             Decimal          @default(0) @db.Decimal(18, 6)
+  correlationId     String           @default(uuid()) @db.Uuid
+  confirmedAt       DateTime         @default(now())
+  voidedAt          DateTime?
+  createdBy         String           @db.Uuid
+  voidedBy          String?          @db.Uuid
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  tenant            Tenant           @relation(fields: [tenantId], references: [id])
+  company           Company          @relation(fields: [companyId], references: [id])
+  branch            Branch           @relation(fields: [branchId], references: [id])
+  warehouse         Warehouse        @relation(fields: [warehouseId], references: [id])
+  customer          Person?          @relation(fields: [customerId], references: [id])
+  creator           User             @relation("SaleCreator", fields: [createdBy], references: [id])
+  voider            User?            @relation("SaleVoider", fields: [voidedBy], references: [id])
+  deliverer         User?            @relation("SaleDeliverer", fields: [deliveredBy], references: [id])
+  lines             SaleLine[]
+  payments          SalePayment[]
 
+  @@unique([tenantId, companyId, documentType, documentNumber])
   @@index([tenantId, companyId, status])
   @@index([tenantId, warehouseId, createdAt])
   @@index([tenantId, customerId])
@@ -850,4 +874,50 @@ model SaleLine {
 
   @@index([saleId])
   @@index([catalogItemId])
+}
+
+model PaymentMethod {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenantId  String       @db.Uuid
+  code      String
+  name      String
+  status    EntityStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  tenant    Tenant       @relation(fields: [tenantId], references: [id])
+  payments  SalePayment[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+}
+
+model SalePayment {
+  id              String        @id @default(uuid()) @db.Uuid
+  saleId          String        @db.Uuid
+  paymentMethodId String        @db.Uuid
+  amount          Decimal       @db.Decimal(18, 6)
+  reference       String?
+  createdAt       DateTime      @default(now())
+  sale            Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId], references: [id])
+
+  @@index([saleId])
+  @@index([paymentMethodId])
+}
+
+model SaleDocumentSequence {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @db.Uuid
+  companyId         String           @db.Uuid
+  documentType      SaleDocumentType
+  establishmentCode String
+  emissionPoint     String
+  currentNumber     Int              @default(0)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  tenant            Tenant           @relation(fields: [tenantId], references: [id])
+  company           Company          @relation(fields: [companyId], references: [id])
+
+  @@unique([tenantId, companyId, documentType, establishmentCode, emissionPoint])
+  @@index([tenantId, companyId, documentType])
 }

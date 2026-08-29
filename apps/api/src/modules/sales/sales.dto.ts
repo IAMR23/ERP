@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { CustomerType } from "@prisma/client";
+import { CustomerType, SaleDocumentType } from "@prisma/client";
 import { Transform, Type } from "class-transformer";
-import { ArrayMinSize, IsArray, IsBoolean, IsEnum, IsOptional, IsString, ValidateIf, ValidateNested } from "class-validator";
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsOptional, IsString, Matches, Min, ValidateIf, ValidateNested } from "class-validator";
 
 export class SaleLineDto {
   @ApiProperty()
@@ -14,6 +14,7 @@ export class SaleLineDto {
 
   @ApiProperty()
   @IsString()
+  @Matches(/^\d+(\.\d{1,3})?$/)
   unitPrice!: string;
 
   @ApiPropertyOptional()
@@ -36,6 +37,16 @@ export class CreateSaleDto {
 
   @ApiPropertyOptional()
   @IsOptional()
+  @IsDateString()
+  issueDate?: string;
+
+  @ApiPropertyOptional({ enum: SaleDocumentType })
+  @IsOptional()
+  @IsEnum(SaleDocumentType)
+  documentType?: SaleDocumentType;
+
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
   customerId?: string;
 
@@ -47,12 +58,36 @@ export class CreateSaleDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  paymentMethodId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   reference?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  purchaseOrder?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  dueDays?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === "true")
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  delivered?: boolean;
 
   @ApiProperty({ type: [SaleLineDto] })
   @IsArray()

@@ -22,6 +22,12 @@ export class InventoryController {
     return this.inventory.balances(request.user!, query);
   }
 
+  @RequirePermissions("inventory.read")
+  @Get("sale-products")
+  saleProducts(@Req() request: AuthenticatedRequest, @Query() query: { warehouseId?: string; search?: string; page?: number; pageSize?: number }) {
+    return this.inventory.saleProducts(request.user!, query);
+  }
+
   @RequirePermissions("inventory.kardex.read")
   @Get("kardex")
   kardex(@Req() request: AuthenticatedRequest, @Query() query: { warehouseId?: string; productId?: string; type?: string; from?: string; to?: string; page?: number; pageSize?: number }) {

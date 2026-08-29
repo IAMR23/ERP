@@ -55,10 +55,16 @@ test("Login -> crear empresa -> sucursal -> categoria -> subcategoria -> product
   await page.getByRole("button", { name: /Crear producto/ }).click();
   await expect(page.getByText(`GP-${suffix}`)).toBeVisible();
 
-  const png = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l18o2wAAAABJRU5ErkJggg==",
-    "base64"
-  );
+  const imageDataUrl = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 24;
+    canvas.height = 24;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#ff7f00";
+    context.fillRect(0, 0, 24, 24);
+    return canvas.toDataURL("image/png");
+  });
+  const png = Buffer.from(imageDataUrl.split(",")[1]!, "base64");
   await page.locator('input[type="file"]').setInputFiles({ name: "producto.png", mimeType: "image/png", buffer: png });
   await page.getByRole("button", { name: /Subir imagen/ }).click();
   await expect(page.getByText("producto.png")).toBeVisible();
