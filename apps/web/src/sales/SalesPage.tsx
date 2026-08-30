@@ -55,16 +55,12 @@ function customerTypeLabel(type: CustomerType): string {
   return ({ WHOLESALE: "Mayorista", RETAIL: "Minorista", FINAL_CONSUMER: "Consumidor final" } as Record<CustomerType, string>)[type];
 }
 
-function documentTypeLabel(type: SaleDocumentType): string {
-  return ({ INVOICE: "Factura", SALES_NOTE: "Nota de venta" } as Record<SaleDocumentType, string>)[type];
+function personOptionText(person: Person): string {
+  return `${person.identificationNumber} - ${person.name}`;
 }
 
 function formatMoney(value: number): string {
   return value.toLocaleString("es-EC", { style: "currency", currency: "USD" });
-}
-
-function formatDate(value?: string): string {
-  return value ? new Date(value).toLocaleDateString("es-EC") : "";
 }
 
 function validMoney(value: string): boolean {
@@ -111,7 +107,6 @@ export function SalesPage({ session }: { session: Session }) {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [taxRates, setTaxRates] = useState<TaxRate[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-  const [sales, setSales] = useState<Sale[]>([]);
   const [form, setForm] = useState<SaleForm>({ issueDate: today(), documentType: "INVOICE", warehouseId: "", customerId: "", customerText: "", customerType: "FINAL_CONSUMER", paymentMethodId: "", reference: "", purchaseOrder: "", description: "", dueDays: "0", delivered: true });
   const [lines, setLines] = useState<SaleLineForm[]>([]);
   const [personModalOpen, setPersonModalOpen] = useState(false);
@@ -120,11 +115,10 @@ export function SalesPage({ session }: { session: Session }) {
   const [error, setError] = useState("");
 
   const load = async () => {
-    const [warehousePage, taxRows, paymentRows, salePage] = await Promise.all([api<Page<Warehouse>>("/warehouses"), api<TaxRate[]>("/catalog/tax-rates"), api<PaymentMethod[]>("/payment-methods"), api<Page<Sale>>("/sales")]);
+    const [warehousePage, taxRows, paymentRows] = await Promise.all([api<Page<Warehouse>>("/warehouses"), api<TaxRate[]>("/catalog/tax-rates"), api<PaymentMethod[]>("/payment-methods")]);
     setWarehouses(warehousePage.data);
     setTaxRates(taxRows);
     setPaymentMethods(paymentRows);
-    setSales(salePage.data);
     setForm((current) => ({ ...current, warehouseId: current.warehouseId || warehousePage.data.find((warehouse) => warehouse.isMain)?.id || warehousePage.data[0]?.id || "", paymentMethodId: current.paymentMethodId || paymentRows.find((method) => method.code === "CASH")?.id || paymentRows[0]?.id || "" }));
   };
 
@@ -208,8 +202,7 @@ export function SalesPage({ session }: { session: Session }) {
           <div className="sales-actions"><button className="btn btn--primary" disabled={saving || !form.warehouseId || !form.paymentMethodId || lines.length === 0} type="submit"><ReceiptText size={18} /> {saving ? "Guardando..." : "Guardar venta"}</button></div>
         </section>
       </form>
-      <SalesList sales={sales} onReload={() => void load()} />
-      {personModalOpen && selectedWarehouse ? <PersonModal companyId={selectedWarehouse.companyId} onClose={() => setPersonModalOpen(false)} onSaved={(person) => { updateForm({ customerId: person.id, customerText: `${person.identificationNumber} - ${person.name}`, customerType: person.customerType ?? "FINAL_CONSUMER" }); setPersonModalOpen(false); }} /> : null}
+      {personModalOpen && selectedWarehouse ? <PersonModal companyId={selectedWarehouse.companyId} onClose={() => setPersonModalOpen(false)} onSaved={(person) => { updateForm({ customerId: person.id, customerText: personOptionText(person), customerType: person.customerType ?? "FINAL_CONSUMER" }); setPersonModalOpen(false); }} /> : null}
     </>
   );
 }
@@ -226,7 +219,7 @@ function SaleDocumentForm({ form, warehouses, paymentMethods, selectedWarehouse,
         <Field label="Establecimiento"><input className="input" value={selectedWarehouse?.branch?.sriEstablishmentCode ?? "001"} readOnly /></Field>
         <Field label="Punto de emision"><input className="input" value="001" readOnly /></Field>
         <Field label="Numero de documento"><input className="input" value="Se generara al guardar" readOnly /></Field>
-        <div className="field"><span>Persona</span><div className="inline-control"><PersonAutocomplete companyId={selectedWarehouse?.companyId ?? ""} value={form.customerText} onChange={(text) => onChange({ customerText: text, customerId: "", customerType: "FINAL_CONSUMER" })} onSelect={(person) => onChange({ customerId: person.id, customerText: `${person.identificationNumber} - ${person.name}`, customerType: person.customerType ?? "FINAL_CONSUMER" })} onClear={() => onChange({ customerId: "", customerText: "", customerType: "FINAL_CONSUMER" })} /><button className="btn btn--secondary icon-button" type="button" onClick={onCreatePerson} title="Crear cliente"><Plus size={18} /></button></div></div>
+        <div className="field"><span>Persona</span><div className="inline-control"><PersonAutocomplete companyId={selectedWarehouse?.companyId ?? ""} value={form.customerText} onChange={(text) => onChange({ customerText: text, customerId: "", customerType: "FINAL_CONSUMER" })} onSelect={(person) => onChange({ customerId: person.id, customerText: personOptionText(person), customerType: person.customerType ?? "FINAL_CONSUMER" })} onClear={() => onChange({ customerId: "", customerText: "", customerType: "FINAL_CONSUMER" })} /><button className="btn btn--secondary icon-button" type="button" onClick={onCreatePerson} title="Crear cliente"><Plus size={18} /></button></div></div>
         <Field label="Tipo de cliente"><select className="select" value={form.customerType} onChange={(event) => onChange({ customerType: event.target.value as CustomerType })}>{customerOptions.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></Field>
         <Field label="Descuento"><input className="input" value={`${discountRate}%`} readOnly /></Field>
         <Field label="Forma de pago"><select className="select" value={form.paymentMethodId} required onChange={(event) => onChange({ paymentMethodId: event.target.value })}><option value="">Seleccionar</option>{paymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</select></Field>
@@ -253,18 +246,28 @@ function PersonAutocomplete({ companyId, value, onChange, onSelect, onClear }: {
         setRows([]);
         return;
       }
-      api<Page<Person>>(`/people${toQuery({ companyId, category: "CLIENT", status: "ACTIVE", search, pageSize: 8 })}`).then((page) => setRows(page.data)).catch(() => setRows([]));
+      api<Page<Person>>(`/people${toQuery({ companyId, category: "CLIENT", status: "ACTIVE", search, pageSize: 8 })}`).then((page) => {
+        setRows(page.data);
+        setActiveIndex(0);
+      }).catch(() => {
+        setRows([]);
+        setActiveIndex(0);
+      });
     }, focused && companyId && search.length >= 2 ? 250 : 0);
     return () => window.clearTimeout(handle);
   }, [companyId, focused, search]);
   useOutsideClick(boxRef, () => setFocused(false));
+  const selectPerson = (person: Person) => {
+    onSelect(person);
+    setFocused(false);
+  };
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") setFocused(false);
     if (event.key === "ArrowDown") { event.preventDefault(); setActiveIndex((index) => Math.min(index + 1, rows.length - 1)); }
     if (event.key === "ArrowUp") { event.preventDefault(); setActiveIndex((index) => Math.max(index - 1, 0)); }
-    if (event.key === "Enter" && focused && rows[activeIndex]) { event.preventDefault(); onSelect(rows[activeIndex]); setFocused(false); }
+    if (event.key === "Enter" && focused && rows[activeIndex]) { event.preventDefault(); selectPerson(rows[activeIndex]); }
   };
-  return <div className="autocomplete" ref={boxRef}><Search className="autocomplete__icon" size={16} /><input className="input autocomplete__input" placeholder="Cedula/RUC o nombre" value={value} onFocus={() => setFocused(true)} onKeyDown={keyDown} onChange={(event) => { onChange(event.target.value); if (!event.target.value) onClear(); }} />{focused && rows.length > 0 ? <div className="autocomplete__menu">{rows.map((person, index) => <button className={`autocomplete__option${index === activeIndex ? " is-active" : ""}`} key={person.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { onSelect(person); setFocused(false); }}>{person.identificationNumber} - {person.name}</button>)}</div> : null}</div>;
+  return <div className="autocomplete" ref={boxRef}><Search className="autocomplete__icon" size={16} /><input className="input autocomplete__input" placeholder="Cedula/RUC o nombre" value={value} onFocus={() => setFocused(true)} onKeyDown={keyDown} onChange={(event) => { onChange(event.target.value); if (!event.target.value) onClear(); }} />{focused && rows.length > 0 ? <div className="autocomplete__menu">{rows.map((person, index) => <button className={`autocomplete__option${index === activeIndex ? " is-active" : ""}`} key={person.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectPerson(person)}><span className="autocomplete__option-title">{person.name}</span><span className="autocomplete__option-meta">{person.identificationNumber} - {customerTypeLabel(person.customerType)}</span></button>)}</div> : null}</div>;
 }
 
 function PersonModal({ companyId, onClose, onSaved }: { companyId: string; onClose: () => void; onSaved: (person: Person) => void }) {
@@ -335,10 +338,6 @@ function SaleLinesTable({ lines, warehouseId, taxRates, discountRate, onUpdateLi
 
 function SaleTotals({ totals }: { totals: ReturnType<typeof totalsFor> }) {
   return <aside className="sale-totals"><dl><div><dt>Subtotal bruto</dt><dd>{formatMoney(totals.subtotal)}</dd></div><div><dt>Descuento</dt><dd>{formatMoney(totals.discount)}</dd></div>{totals.byTax.map((row) => <div key={row.label}><dt>Base {row.label}</dt><dd>{formatMoney(row.base)}</dd></div>)}{totals.byTax.map((row) => <div key={`${row.label}-tax`}><dt>IVA {row.label}</dt><dd>{formatMoney(row.tax)}</dd></div>)}<div className="sale-totals__total"><dt>Total</dt><dd>{formatMoney(totals.total)}</dd></div></dl></aside>;
-}
-
-function SalesList({ sales, onReload }: { sales: Sale[]; onReload: () => void }) {
-  return <div className="table-wrap"><table className="table"><thead><tr><th>Fecha</th><th>Documento</th><th>Cliente</th><th>Tipo</th><th>Bodega</th><th>Pago</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>{sales.map((sale) => <tr key={sale.id}><td>{formatDate(sale.issueDate)}</td><td>{sale.documentNumber}<div className="muted">{documentTypeLabel(sale.documentType)}</div></td><td>{sale.customer?.name ?? "Consumidor final"}</td><td>{customerTypeLabel(sale.customerType)}</td><td>{sale.warehouse?.name}</td><td>{sale.payments?.[0]?.paymentMethod?.name ?? ""}</td><td>{formatMoney(Number(sale.total))}</td><td>{sale.status}</td><td className="row-actions">{sale.status === "PENDING_DELIVERY" ? <button className="btn btn--secondary" type="button" onClick={() => api(`/sales/${sale.id}/confirm-delivery`, { method: "PATCH" }).then(onReload)}>Entregar</button> : null}</td></tr>)}</tbody></table></div>;
 }
 
 function useOutsideClick(ref: RefObject<HTMLElement | null>, onOutside: () => void) {
